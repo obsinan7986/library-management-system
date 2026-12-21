@@ -1,0 +1,64 @@
+@model NotificationBellViewModel
+
+<div id="notificationBellRoot" class="dropdown">
+    <button id="notificationDropdownButton"
+            type="button"
+            class="btn btn-outline-secondary btn-sm position-relative d-inline-flex align-items-center"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="outside"
+            aria-expanded="false"
+            aria-label="Notifications">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2m.995-14.901a1 1 0 1 0-1.99 0A5 5 0 0 0 3 6c0 1.098-.5 6-2 7h14c-1.5-1-2-5.902-2-7 0-2.42-1.72-4.44-4.005-4.901" />
+        </svg>
+        <span id="notificationBadge"
+              class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger @(Model.UnreadCount > 0 ? "" : "d-none")">
+            @(Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString())
+        </span>
+    </button>
+
+    <div class="dropdown-menu dropdown-menu-end shadow-lg p-0 lms-notification-dropdown"
+         aria-labelledby="notificationDropdownButton">
+        <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="fw-bold small">Notifications</span>
+            <form id="bellMarkAllReadForm" asp-controller="Notifications" asp-action="MarkAllRead" method="post" class="m-0">
+                <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none">
+                    Mark all read
+                </button>
+            </form>
+        </div>
+
+        <div id="notificationDropdownList" class="list-group list-group-flush" style="max-height: 320px; overflow-y: auto;">
+            @if (Model.RecentItems.Count == 0)
+            {
+                <div id="notificationEmptyPlaceholder" class="p-3 text-center small text-muted-accessible">
+                    No notifications yet.
+                </div>
+            }
+            else
+            {
+                @foreach (var item in Model.RecentItems)
+                {
+                    <a href="@item.OpenUrl"
+                       class="list-group-item list-group-item-action py-2 px-3 @(item.IsRead ? "" : "fw-semibold")">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <span class="small">@item.Title</span>
+                            @if (!item.IsRead)
+                            {
+                                <span class="badge rounded-pill text-bg-primary flex-shrink-0">New</span>
+                            }
+                        </div>
+                        <div class="small text-muted-accessible lms-notification-msg">@item.Message</div>
+                        <div class="text-muted-accessible" style="font-size: 0.72rem;">@item.CreatedAtEat</div>
+                    </a>
+                }
+            }
+        </div>
+
+        <div class="p-2 border-top text-center">
+            <a asp-controller="Notifications" asp-action="Index" class="small fw-semibold text-decoration-none">
+                View all notifications
+            </a>
+        </div>
+    </div>
+</div>

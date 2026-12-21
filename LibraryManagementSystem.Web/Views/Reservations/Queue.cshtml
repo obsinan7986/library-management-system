@@ -1,0 +1,198 @@
+@using LibraryManagementSystem.Web.Models
+@model BookReservationQueueViewModel
+@{
+    ViewData["Title"] = $"Queue - {Model.BookTitle}";
+    ViewData["PageHeader"] = "Book Reservation Queue";
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0 flex-wrap">
+        <li class="breadcrumb-item"><a asp-controller="Reservations" asp-action="Queues">Reservation Queues</a></li>
+        <li class="breadcrumb-item"><a asp-controller="Books" asp-action="Details" asp-route-id="@Model.BookId">@Model.BookTitle</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Queue</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-success mb-2">Circulation Desk · FIFO Queue · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">@Model.BookTitle</h1>
+        <p class="small text-muted-accessible mb-0">
+            by @Model.BookAuthor · <code>@Model.BookIsbn</code>
+            @if (Model.IsArchived)
+            {
+                <span class="badge text-bg-secondary ms-1">Archived</span>
+            }
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.BookId" class="btn btn-outline-primary">Book Details</a>
+        <a asp-controller="Reservations" asp-action="Queues" class="btn btn-outline-secondary">All Queues</a>
+    </div>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Available Copies", Value = $"{Model.AvailableCopies} / {Model.TotalCopies}", Subtitle = "Open for borrowing", Tone = Model.AvailableCopies > 0 ? "success" : "danger", IconName = "book" }' />
+    </div>
+    <div class="col-6 col-lg-3">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Held Copies", Value = Model.HeldCopies.ToString(), Subtitle = "Locked for Ready/pending holds", Tone = "info", IconName = "check" }' />
+    </div>
+    <div class="col-6 col-lg-3">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Ready Holds", Value = Model.ReadyHolds.Count.ToString(), Subtitle = "Awaiting pickup/borrow", Tone = "success", IconName = "check" }' />
+    </div>
+    <div class="col-6 col-lg-3">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Waiting Queue", Value = Model.WaitingQueue.Count.ToString(), Subtitle = "First come, first served", Tone = Model.WaitingQueue.Count > 0 ? "warning" : "success", IconName = "clock" }' />
+    </div>
+</div>
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Ready Holds</h2>
+        <span class="badge rounded-pill text-bg-success">@Model.ReadyHolds.Count ready</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reserved (EAT)</th>
+                    <th scope="col">Ready Since (EAT)</th>
+                    <th scope="col">Hold Expires (EAT)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.ReadyHolds.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            No copies are currently held for Ready reservations.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.ReadyHolds)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td><partial name="_ReservationStatusBadge" model="item.Status" /></td>
+                            <td class="small text-nowrap">@item.CreatedAtEat</td>
+                            <td class="small text-nowrap">@item.ReadyAtEat</td>
+                            <td class="small text-nowrap fw-semibold text-danger">@item.ExpiresAtEat</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Waiting Queue (First Come, First Served)</h2>
+        <span class="badge rounded-pill text-bg-warning">@Model.WaitingQueue.Count waiting</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Position</th>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reserved (EAT)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.WaitingQueue.Count == 0)
+                {
+                    <tr>
+                        <td colspan="4" class="text-center py-4 text-muted-accessible">
+                            No students are currently waiting for this book.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.WaitingQueue)
+                    {
+                        <tr>
+                            <td><span class="badge text-bg-primary">#@item.QueuePosition</span></td>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td><partial name="_ReservationStatusBadge" model="item.Status" /></td>
+                            <td class="small text-nowrap">@item.CreatedAtEat</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Reservation History</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.History.Count past</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reserved (EAT)</th>
+                    <th scope="col">Ready (EAT)</th>
+                    <th scope="col">Closed (EAT)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.History.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            No past reservations recorded for this book yet.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.History)
+                    {
+                        var closedAt = item.Status switch
+                        {
+                            ReservationStatus.Fulfilled => item.FulfilledAtEat,
+                            ReservationStatus.Cancelled => item.CancelledAtEat,
+                            ReservationStatus.Expired => item.ExpiredAtEat,
+                            _ => "—"
+                        };
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td><partial name="_ReservationStatusBadge" model="item.Status" /></td>
+                            <td class="small text-nowrap">@item.CreatedAtEat</td>
+                            <td class="small text-nowrap">@item.ReadyAtEat</td>
+                            <td class="small text-nowrap">@closedAt</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

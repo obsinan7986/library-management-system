@@ -1,0 +1,215 @@
+@model StudentDashboardViewModel
+@{
+    ViewData["Title"] = "Student Dashboard";
+    ViewData["PageHeader"] = "Student Dashboard";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Role: Student</span>
+        <h1 class="h3 fw-bold mb-1">Welcome back, @Model.StudentName</h1>
+        <p class="small text-muted-accessible mb-0">Live overview of your current loans, due dates (EAT), pending requests, and unpaid fines.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Assistant" asp-action="Index" class="btn btn-outline-primary">
+            AI Assistant
+        </a>
+        <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-primary">
+            My Books
+        </a>
+        <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary">
+            Borrowing History
+        </a>
+        <a asp-controller="Books" asp-action="Index" class="btn btn-primary">
+            Browse Catalog
+        </a>
+    </div>
+</div>
+
+<partial name="_AlertBanner" model="Model.Notice" />
+
+<section class="mb-4" aria-label="Student borrowing metrics">
+    <div class="row g-3">
+        @foreach (var stat in Model.Stats)
+        {
+            <div class="col-12 col-sm-6 col-xl-3">
+                <partial name="_StatCard" model="stat" />
+            </div>
+        }
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 fw-bold mb-1">Current Loans &amp; Due Dates</h2>
+            <p class="small text-muted-accessible mb-0">Books currently checked out to your account (East Africa Time)</p>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.CurrentLoans.Count active</span>
+    </div>
+    @if (Model.CurrentLoans.Count == 0)
+    {
+        <div class="p-4 text-center text-muted-accessible">
+            You do not have any books checked out right now. Browse the catalog to borrow a book.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table lms-table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col" class="lms-col-wide">Book</th>
+                        <th scope="col">Borrowed (EAT)</th>
+                        <th scope="col">Due Date (EAT)</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">Overdue Estimate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var loan in Model.CurrentLoans)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@loan.BookId" class="fw-semibold text-decoration-none">
+                                    @loan.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@loan.BookAuthor</div>
+                            </td>
+                            <td>@loan.BorrowDateEat</td>
+                            <td class="fw-medium">@loan.DueDateEat</td>
+                            <td><partial name="_StatusBadge" model="loan.Status" /></td>
+                            <td class="text-end">
+                                @if (loan.DaysLate > 0)
+                                {
+                                    <span class="text-danger fw-semibold">@loan.DaysLate d late (KES @loan.EstimatedFineKes.ToString("N2"))</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted-accessible">On time</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <section class="lms-card overflow-hidden h-100">
+            <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Pending Requests</h2>
+                    <p class="small text-muted-accessible mb-0">Awaiting librarian review</p>
+                </div>
+                <span class="badge rounded-pill text-bg-secondary">@Model.PendingRequests.Count</span>
+            </div>
+            @if (Model.PendingRequests.Count == 0)
+            {
+                <div class="p-4 text-center text-muted-accessible">
+                    No pending borrow requests at the moment.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table lms-table align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="lms-col-wide">Book</th>
+                                <th scope="col">Requested (EAT)</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var req in Model.PendingRequests)
+                            {
+                                <tr>
+                                    <td>
+                                        <a asp-controller="Books" asp-action="Details" asp-route-id="@req.BookId" class="fw-semibold text-decoration-none">
+                                            @req.BookTitle
+                                        </a>
+                                        <div class="small text-muted-accessible">@req.BookAuthor</div>
+                                    </td>
+                                    <td>@req.RequestDateEat</td>
+                                    <td><partial name="_StatusBadge" model="req.Status" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <section class="lms-card overflow-hidden h-100">
+            <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Unpaid Fines</h2>
+                    <p class="small text-muted-accessible mb-0">Total balance: KES @Model.TotalUnpaidFinesKes.ToString("N2")</p>
+                </div>
+                <span class="badge rounded-pill @(Model.UnpaidFines.Count > 0 ? "text-bg-danger" : "text-bg-success")">
+                    @Model.UnpaidFines.Count unpaid
+                </span>
+            </div>
+            @if (Model.UnpaidFines.Count == 0)
+            {
+                <div class="p-4 text-center text-muted-accessible">
+                    No unpaid fines on your account. Thank you for returning books on time.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table lms-table align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="lms-col-wide">Book &amp; Reason</th>
+                                <th scope="col">Issued (EAT)</th>
+                                <th scope="col" class="text-end">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var fine in Model.UnpaidFines)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@fine.BookTitle</div>
+                                        <div class="small text-muted-accessible">@fine.Reason</div>
+                                    </td>
+                                    <td>@fine.IssuedAtEat</td>
+                                    <td class="text-end fw-bold text-danger">@fine.Currency @fine.Amount.ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+<section>
+    <h2 class="h4 fw-bold mb-3">Available to Borrow</h2>
+    @if (Model.RecommendedBooks.Count == 0)
+    {
+        <div class="lms-card p-4 text-center text-muted-accessible">
+            No additional available titles are currently listed. Check the full catalog for upcoming returns.
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var book in Model.RecommendedBooks)
+            {
+                <div class="col-12 col-md-6 col-xl-4">
+                    <partial name="_BookCard" model="book" />
+                </div>
+            }
+        </div>
+    }
+</section>

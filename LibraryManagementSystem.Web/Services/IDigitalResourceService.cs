@@ -1,0 +1,54 @@
+using LibraryManagementSystem.Web.Models;
+using Microsoft.AspNetCore.Http;
+
+namespace LibraryManagementSystem.Web.Services;
+
+public sealed record DigitalResourceDownload(
+    Stream Content,
+    string ContentType,
+    string SafeFileName);
+
+public interface IDigitalResourceService
+{
+    public const long MaxFileSizeBytes = 20L * 1024L * 1024L;
+
+    Task<IReadOnlyList<DigitalResource>> GetForBookAsync(
+        string bookId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<DigitalResource>> AddFileAsync(
+        string bookId,
+        string? title,
+        IFormFile? file,
+        bool rightsConfirmed,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<DigitalResource>> ReplaceFileAsync(
+        string bookId,
+        string resourceId,
+        IFormFile? file,
+        bool rightsConfirmed,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<DigitalResource>> AddLinkAsync(
+        string bookId,
+        string? title,
+        string? url,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<bool>> RemoveResourceAsync(
+        string bookId,
+        string resourceId,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<DigitalResourceDownload>> PrepareDownloadAsync(
+        string bookId,
+        string resourceId,
+        bool canViewArchived,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+}

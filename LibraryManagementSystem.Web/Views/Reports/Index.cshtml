@@ -1,0 +1,275 @@
+@model ReportsPageViewModel
+@{
+    ViewData["Title"] = "Library Reports";
+    ViewData["PageHeader"] = "Reports & Exports";
+    var fromValue = Model.FromDate?.ToString("yyyy-MM-dd");
+    var toValue = Model.ToDate?.ToString("yyyy-MM-dd");
+    var reportTitle = Model.ActiveTab switch
+    {
+        ReportTab.Overdue => "Overdue Books Report",
+        ReportTab.Fines => "Fines Report",
+        _ => "Borrowing Activity Report"
+    };
+    var statusOptions = Model.ActiveTab == ReportTab.Fines
+        ? new[] { "All", "Unpaid", "Paid", "Waived" }
+        : new[] { "All", "Pending", "Approved", "Overdue", "Returned", "Rejected", "Cancelled" };
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4 lms-no-print">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Staff Only: Librarian &amp; Admin</span>
+        <h1 class="h3 fw-bold mb-1">Reports &amp; CSV Exports</h1>
+        <p class="small text-muted-accessible mb-0">Filter circulation, overdue loans, and fines in East Africa Time (EAT), print cleanly, or download sanitized CSV files.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+            Print Report
+        </button>
+        <a asp-action="ExportCsv"
+           asp-route-tab="@Model.ActiveTab"
+           asp-route-fromDate="@fromValue"
+           asp-route-toDate="@toValue"
+           asp-route-status="@Model.StatusFilter"
+           class="btn btn-primary">
+            Export CSV
+        </a>
+    </div>
+</div>
+
+<ul class="nav nav-pills gap-2 mb-4 lms-no-print" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link @(Model.ActiveTab == ReportTab.Borrowing ? "active" : "border")"
+           asp-action="Index"
+           asp-route-tab="@ReportTab.Borrowing"
+           asp-route-fromDate="@fromValue"
+           asp-route-toDate="@toValue">Borrowing Report</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(Model.ActiveTab == ReportTab.Overdue ? "active" : "border")"
+           asp-action="Index"
+           asp-route-tab="@ReportTab.Overdue"
+           asp-route-fromDate="@fromValue"
+           asp-route-toDate="@toValue">Overdue Books Report</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(Model.ActiveTab == ReportTab.Fines ? "active" : "border")"
+           asp-action="Index"
+           asp-route-tab="@ReportTab.Fines"
+           asp-route-fromDate="@fromValue"
+           asp-route-toDate="@toValue">Fines Report</a>
+    </li>
+</ul>
+
+<form method="get" asp-action="Index" class="lms-card p-3 p-md-4 mb-4 lms-no-print">
+    <input type="hidden" name="tab" value="@Model.ActiveTab" />
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="reportFrom" class="form-label small fw-semibold">From Date (EAT)</label>
+            <input id="reportFrom" type="date" name="fromDate" value="@fromValue" class="form-control" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="reportTo" class="form-label small fw-semibold">To Date (EAT)</label>
+            <input id="reportTo" type="date" name="toDate" value="@toValue" class="form-control" />
+        </div>
+        @if (Model.ActiveTab != ReportTab.Overdue)
+        {
+            <div class="col-12 col-sm-6 col-md-3">
+                <label for="reportStatus" class="form-label small fw-semibold">Status Filter</label>
+                <select id="reportStatus" name="status" class="form-select">
+                    @foreach (var opt in statusOptions)
+                    {
+                        var selected = string.Equals(Model.StatusFilter, opt, StringComparison.OrdinalIgnoreCase)
+                            || (string.IsNullOrWhiteSpace(Model.StatusFilter) && opt == "All");
+                        <option value="@opt" selected="@selected">@opt</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-12 col-sm-6 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Apply Filter</button>
+            <a asp-action="Index" asp-route-tab="@Model.ActiveTab" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
+<div class="mb-3">
+    <h2 class="h4 fw-bold mb-1">@reportTitle</h2>
+    <p class="small text-muted-accessible mb-0">
+        Period (EAT): @(fromValue ?? "Earliest") to @(toValue ?? "Latest") &middot; Generated @Model.GeneratedAtEat
+    </p>
+</div>
+
+<section class="mb-4" aria-label="Report summary metrics">
+    <div class="row g-3">
+        @foreach (var stat in Model.SummaryCards)
+        {
+            <div class="col-12 col-sm-6 col-xl-3">
+                <partial name="_StatCard" model="stat" />
+            </div>
+        }
+    </div>
+</section>
+
+@if (Model.ActiveTab == ReportTab.Borrowing)
+{
+    <section class="lms-card overflow-hidden">
+        @if (Model.BorrowingRows.Count == 0)
+        {
+            <div class="p-5 text-center text-muted-accessible">
+                <div class="fw-semibold mb-1">No borrowing records found for this date range</div>
+                <p class="small mb-0">Adjust the EAT start or end date filters to inspect other periods.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table lms-table align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="lms-col-wide">Book</th>
+                            <th scope="col">ISBN</th>
+                            <th scope="col" class="lms-col-wide">Borrower</th>
+                            <th scope="col">Requested (EAT)</th>
+                            <th scope="col">Borrowed (EAT)</th>
+                            <th scope="col">Due (EAT)</th>
+                            <th scope="col">Returned (EAT)</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.BorrowingRows)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@row.BookTitle</div>
+                                    <div class="small text-muted-accessible">@row.BookAuthor</div>
+                                </td>
+                                <td><code>@row.BookIsbn</code></td>
+                                <td>
+                                    <div class="fw-medium">@row.BorrowerName</div>
+                                    <div class="small text-muted-accessible">@row.BorrowerEmail</div>
+                                </td>
+                                <td>@row.RequestDateEat</td>
+                                <td>@row.BorrowDateEat</td>
+                                <td>@row.DueDateEat</td>
+                                <td>@row.ReturnDateEat</td>
+                                <td><partial name="_StatusBadge" model="row.Status" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else if (Model.ActiveTab == ReportTab.Overdue)
+{
+    <section class="lms-card overflow-hidden">
+        @if (Model.OverdueRows.Count == 0)
+        {
+            <div class="p-5 text-center text-muted-accessible">
+                <div class="fw-semibold mb-1">No overdue books match the selected criteria</div>
+                <p class="small mb-0">All matching loans are returned or still within their East Africa Time due date.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table lms-table align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="lms-col-wide">Book</th>
+                            <th scope="col">ISBN</th>
+                            <th scope="col" class="lms-col-wide">Borrower</th>
+                            <th scope="col">Borrowed (EAT)</th>
+                            <th scope="col">Due Date (EAT)</th>
+                            <th scope="col">Days Late</th>
+                            <th scope="col" class="text-end">Accrued Fine</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.OverdueRows)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@row.BookTitle</td>
+                                <td><code>@row.BookIsbn</code></td>
+                                <td>
+                                    <div class="fw-medium">@row.BorrowerName</div>
+                                    <div class="small text-muted-accessible">@row.BorrowerEmail</div>
+                                </td>
+                                <td>@row.BorrowDateEat</td>
+                                <td class="fw-medium">@row.DueDateEat</td>
+                                <td>
+                                    <span class="lms-status-badge lms-status-overdue">
+                                        <partial name="_StatusIcon" model='"overdue"' />
+                                        <span>@row.DaysLate day(s)</span>
+                                    </span>
+                                </td>
+                                <td class="text-end fw-bold text-danger">KES @row.AccruedFineKes.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="lms-card overflow-hidden">
+        @if (Model.FineRows.Count == 0)
+        {
+            <div class="p-5 text-center text-muted-accessible">
+                <div class="fw-semibold mb-1">No fines found for the selected filters</div>
+                <p class="small mb-0">Try widening the EAT date range or changing the settlement status filter.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table lms-table align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Book &amp; Reason</th>
+                            <th scope="col">Borrower</th>
+                            <th scope="col">Issued (EAT)</th>
+                            <th scope="col">Settled (EAT)</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.FineRows)
+                        {
+                            var badgeClass = row.Status switch
+                            {
+                                "Paid" => "lms-status-approved",
+                                "Waived" => "lms-status-returned",
+                                _ => "lms-status-overdue"
+                            };
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@row.BookTitle</div>
+                                    <div class="small text-muted-accessible">@row.Reason</div>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">@row.BorrowerName</div>
+                                    <div class="small text-muted-accessible">@row.BorrowerEmail</div>
+                                </td>
+                                <td>@row.IssuedAtEat</td>
+                                <td>@row.SettledAtEat</td>
+                                <td>
+                                    <span class="lms-status-badge @badgeClass">
+                                        <partial name="_StatusIcon" model='@(row.Status == "Waived" ? "waived" : row.Status == "Paid" ? "paid" : "unpaid")' />
+                                        <span>@row.Status</span>
+                                    </span>
+                                </td>
+                                <td class="text-end fw-bold">@row.Currency @row.Amount.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

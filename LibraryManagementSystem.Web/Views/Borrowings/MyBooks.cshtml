@@ -1,0 +1,191 @@
+@model MyBooksViewModel
+@{
+    ViewData["Title"] = "My Books";
+    ViewData["PageHeader"] = "My Books & Fines";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Role: Student · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">My Books &amp; Fines</h1>
+        <p class="small text-muted-accessible mb-0">
+            Active &amp; pending requests: <strong>@Model.ActiveOrPendingCount</strong> of <strong>@Model.MaxAllowed</strong> allowed.
+            All times displayed in East Africa Time (EAT).
+        </p>
+    </div>
+    <a asp-controller="Books" asp-action="Index" class="btn btn-primary">
+        Browse Catalog
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+@if (Model.CurrentOverdueTotalKes > 0 || Model.UnpaidFinesTotalKes > 0)
+{
+    <div class="row g-3 mb-4">
+        @if (Model.CurrentOverdueTotalKes > 0)
+        {
+            <div class="col-12 col-md-6">
+                <partial name="_StatCard" model='new StatCardViewModel { Title = "Accruing Overdue Amount", Value = $"KES {Model.CurrentOverdueTotalKes:N2}", Subtitle = "Return overdue book(s) to finalize fine", Tone = "danger", IconName = "alert" }' />
+            </div>
+        }
+        @if (Model.UnpaidFinesTotalKes > 0)
+        {
+            <div class="col-12 col-md-6">
+                <partial name="_StatCard" model='new StatCardViewModel { Title = "Unpaid Issued Fines", Value = $"KES {Model.UnpaidFinesTotalKes:N2}", Subtitle = "Pay at the library desk to resume borrowing", Tone = "warning", IconName = "clock" }' />
+            </div>
+        }
+    </div>
+}
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Borrowing History &amp; Status</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count items</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Requested (EAT)</th>
+                    <th scope="col">Borrowed (EAT)</th>
+                    <th scope="col">Due Date (EAT)</th>
+                    <th scope="col">Returned (EAT)</th>
+                    <th scope="col">Status &amp; Overdue</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted-accessible">
+                            You have not requested any books yet. Visit the Book Catalog to request an available book.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor</div>
+                                @if (!string.IsNullOrWhiteSpace(item.RejectionReason))
+                                {
+                                    <div class="small text-danger mt-1">
+                                        <strong>Reason:</strong> @item.RejectionReason
+                                    </div>
+                                }
+                            </td>
+                            <td class="small text-nowrap">@item.RequestedAtEat</td>
+                            <td class="small text-nowrap">@item.BorrowedAtEat</td>
+                            <td class="small">
+                                <div class="text-nowrap">@item.DueAtEat</div>
+                                @if (item.ExtensionCount > 0)
+                                {
+                                    <div class="text-muted-accessible mt-1">
+                                        Extended (@item.ExtensionCount/1)@(!string.IsNullOrWhiteSpace(item.ExtensionReason) ? $": {item.ExtensionReason}" : "")
+                                    </div>
+                                }
+                            </td>
+                            <td class="small text-nowrap">@item.ReturnedAtEat</td>
+                            <td>
+                                <partial name="_StatusBadge" model="item.DisplayStatus" />
+                                @if (item.AccruedOverdueAmountKes > 0)
+                                {
+                                    <div class="small text-danger fw-semibold mt-1">
+                                        @item.DaysLateEat day(s) late · KES @item.AccruedOverdueAmountKes.ToString("N2")
+                                    </div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (item.CanCancel)
+                                {
+                                    <form asp-controller="Borrowings" asp-action="Cancel" method="post" class="d-inline"
+                                          onsubmit="return confirm('Cancel this pending borrow request?');">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            Cancel Request
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="small text-muted-accessible">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">My Fines</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Fines.Count fine(s)</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Book</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Issued (EAT)</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Fines.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            You have no fines on your account.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var fine in Model.Fines)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@fine.BookTitle</td>
+                            <td class="small">
+                                @fine.Reason
+                                @if (!string.IsNullOrWhiteSpace(fine.WaiveReason))
+                                {
+                                    <div class="text-muted-accessible"><strong>Waive reason:</strong> @fine.WaiveReason</div>
+                                }
+                            </td>
+                            <td class="fw-semibold text-nowrap">@fine.Currency @fine.Amount.ToString("N2")</td>
+                            <td class="small text-nowrap">@fine.IssuedAtEat</td>
+                            <td>
+                                <span class="lms-status-badge @(fine.IsWaived ? "lms-status-returned" : fine.IsPaid ? "lms-status-approved" : "lms-status-overdue")">
+                                    <partial name="_StatusIcon" model='@(fine.IsWaived ? "waived" : fine.IsPaid ? "paid" : "unpaid")' />
+                                    <span>@fine.StatusLabel</span>
+                                </span>
+                                @if (fine.IsSettled)
+                                {
+                                    <div class="small text-muted-accessible mt-1">@fine.SettledAtEat</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

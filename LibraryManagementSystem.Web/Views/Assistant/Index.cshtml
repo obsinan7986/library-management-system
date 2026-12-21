@@ -1,0 +1,294 @@
+@model AssistantPageViewModel
+@{
+    ViewData["Title"] = "AI Library Assistant";
+    ViewData["PageHeader"] = "AI Library Assistant";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Student Only &middot; Read-Only</span>
+        <h1 class="h3 fw-bold mb-1">AI Library Assistant</h1>
+        <p class="small text-muted-accessible mb-0">
+            Ask about available books in our catalog or library borrowing policies. The assistant never modifies loans, requests, or account data.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Books" asp-action="Index" class="btn btn-outline-primary">Browse Catalog</a>
+        <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-secondary">My Books</a>
+    </div>
+</div>
+
+@if (!Model.IsConfigured)
+{
+    <div class="alert alert-warning d-flex align-items-start gap-2 mb-4" role="status">
+        <div>
+            <strong>AI Assistant Offline:</strong> The AI provider (@Model.ProviderName) is currently disabled or waiting for an API key in User Secrets.
+            All library features (book search, borrowing, returns, notifications, and dashboards) continue working normally.
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8">
+        <section class="lms-card d-flex flex-column overflow-hidden" style="min-height: 520px;">
+            <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">Library Chat</h2>
+                    <div class="small text-muted-accessible">
+                        @(Model.IsConfigured
+                            ? $"Powered by {Model.ProviderName} ({Model.ModelName}) via Microsoft.Extensions.AI"
+                            : "AI currently offline")
+                    </div>
+                </div>
+                <span id="rateLimitBadge" class="badge rounded-pill text-bg-secondary">
+                    Limit: @Model.MaxRequestsPerMinute req/min
+                </span>
+            </div>
+
+            <div id="chatMessages"
+                 class="p-3 p-md-4 flex-grow-1 d-flex flex-column gap-3 overflow-auto"
+                 style="max-height: 440px;"
+                 aria-live="polite">
+                <div class="p-3 rounded-3 border" style="background-color: var(--lms-surface-alt);">
+                    <div class="small fw-semibold mb-1">Library Assistant</div>
+                    <p class="mb-0 small">
+                        Hello! Ask me to search available books in our catalog (for example by topic, title, or author) or ask about our borrowing rules
+                        (@Model.LoanDurationDays-day loans, max @Model.MaxActiveOrPendingRequests books, @Model.Currency @Model.DailyFineRateKes.ToString("0.##")/day late fine).
+                    </p>
+                </div>
+            </div>
+
+            <form id="assistantForm" class="p-3 p-md-4 border-top" autocomplete="off">
+                @Html.AntiForgeryToken()
+                <div id="chatAlert" class="alert alert-warning py-2 px-3 small d-none mb-2" role="alert"></div>
+
+                <label for="assistantInput" class="visually-hidden">Your question</label>
+                <div class="input-group">
+                    <input id="assistantInput"
+                           type="text"
+                           class="form-control"
+                           maxlength="@Model.MaxMessageLength"
+                           placeholder="Ask about available books or borrowing rules..."
+                           @(Model.IsConfigured ? null : "disabled") />
+                    <button id="assistantSendBtn"
+                            type="submit"
+                            class="btn btn-primary"
+                            @(Model.IsConfigured ? null : "disabled")>
+                        Ask
+                    </button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 small text-muted-accessible">
+                    <span>Privacy guard: never enter passwords or personal emails.</span>
+                    <span id="charCounter">0 / @Model.MaxMessageLength</span>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <aside class="d-flex flex-column gap-3">
+            <div class="lms-card p-3 p-md-4">
+                <h2 class="h6 fw-bold mb-3">Quick Policy Facts</h2>
+                <ul class="list-unstyled small d-flex flex-column gap-2 mb-0">
+                    <li class="d-flex flex-wrap justify-content-between gap-2 border-bottom pb-2">
+                        <span class="text-muted-accessible">Loan Period</span>
+                        <strong>@Model.LoanDurationDays days</strong>
+                    </li>
+                    <li class="d-flex flex-wrap justify-content-between gap-2 border-bottom pb-2">
+                        <span class="text-muted-accessible">Max Active/Pending</span>
+                        <strong>@Model.MaxActiveOrPendingRequests books</strong>
+                    </li>
+                    <li class="d-flex flex-wrap justify-content-between gap-2 border-bottom pb-2">
+                        <span class="text-muted-accessible">Overdue Fine</span>
+                        <strong>@Model.Currency @Model.DailyFineRateKes.ToString("0.##") / day</strong>
+                    </li>
+                    <li class="d-flex flex-wrap justify-content-between gap-2">
+                        <span class="text-muted-accessible">Mode</span>
+                        <strong>Read-only</strong>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="lms-card p-3 p-md-4">
+                <h2 class="h6 fw-bold mb-2">Try Asking</h2>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary justify-content-start text-start js-starter-prompt">
+                        What software or database books are currently available?
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary justify-content-start text-start js-starter-prompt">
+                        How many books can I borrow at once and for how long?
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary justify-content-start text-start js-starter-prompt">
+                        What happens if I return a book late?
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.getElementById('assistantForm');
+            const input = document.getElementById('assistantInput');
+            const sendBtn = document.getElementById('assistantSendBtn');
+            const messagesEl = document.getElementById('chatMessages');
+            const alertEl = document.getElementById('chatAlert');
+            const charCounter = document.getElementById('charCounter');
+            const rateBadge = document.getElementById('rateLimitBadge');
+            const maxLen = @Model.MaxMessageLength;
+            const history = [];
+
+            if (!form || !input || !sendBtn || !messagesEl) {
+                return;
+            }
+
+            const getAntiForgeryToken = () => {
+                const tokenInput = form.querySelector('input[name="__RequestVerificationToken"]');
+                return tokenInput ? tokenInput.value : '';
+            };
+
+            const showAlert = (message) => {
+                if (!alertEl) return;
+                if (!message) {
+                    alertEl.classList.add('d-none');
+                    alertEl.textContent = '';
+                } else {
+                    alertEl.textContent = message;
+                    alertEl.classList.remove('d-none');
+                }
+            };
+
+            const appendBubble = (roleLabel, text, isUser, books = []) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = isUser
+                    ? 'p-3 rounded-3 ms-auto text-white'
+                    : 'p-3 rounded-3 border';
+                wrapper.style.maxWidth = '88%';
+                wrapper.style.backgroundColor = isUser ? 'var(--lms-primary)' : 'var(--lms-surface-alt)';
+
+                const header = document.createElement('div');
+                header.className = 'small fw-semibold mb-1';
+                header.textContent = roleLabel;
+                wrapper.appendChild(header);
+
+                const body = document.createElement('div');
+                body.className = 'small';
+                body.style.whiteSpace = 'pre-wrap';
+                body.textContent = text;
+                wrapper.appendChild(body);
+
+                if (!isUser && Array.isArray(books) && books.length > 0) {
+                    const list = document.createElement('div');
+                    list.className = 'mt-2 pt-2 border-top d-flex flex-column gap-2';
+
+                    const caption = document.createElement('div');
+                    caption.className = 'small fw-semibold text-muted-accessible';
+                    caption.textContent = 'Catalog books found in database:';
+                    list.appendChild(caption);
+
+                    for (const book of books) {
+                        const link = document.createElement('a');
+                        link.href = `/Books/Details/${encodeURIComponent(book.id)}`;
+                        link.className = 'd-flex justify-content-between align-items-center p-2 rounded border text-decoration-none text-reset bg-body';
+
+                        const left = document.createElement('span');
+                        left.className = 'small';
+                        const strong = document.createElement('strong');
+                        strong.textContent = book.title;
+                        const meta = document.createElement('span');
+                        meta.className = 'text-muted-accessible d-block';
+                        meta.textContent = `${book.author} • ${book.availableCopies}/${book.totalCopies} available`;
+                        left.appendChild(strong);
+                        left.appendChild(meta);
+
+                        const badge = document.createElement('span');
+                        badge.className = 'badge text-bg-success ms-2';
+                        badge.textContent = 'View';
+
+                        link.appendChild(left);
+                        link.appendChild(badge);
+                        list.appendChild(link);
+                    }
+
+                    wrapper.appendChild(list);
+                }
+
+                messagesEl.appendChild(wrapper);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+            };
+
+            input.addEventListener('input', () => {
+                if (charCounter) {
+                    charCounter.textContent = `${input.value.length} / ${maxLen}`;
+                }
+            });
+
+            document.querySelectorAll('.js-starter-prompt').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if (input.disabled) return;
+                    input.value = btn.textContent.trim();
+                    input.dispatchEvent(new Event('input'));
+                    input.focus();
+                });
+            });
+
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                showAlert('');
+
+                const message = input.value.trim();
+                if (!message) {
+                    showAlert('Please type a question first.');
+                    return;
+                }
+
+                appendBubble('You', message, true);
+                input.value = '';
+                input.dispatchEvent(new Event('input'));
+
+                sendBtn.disabled = true;
+                sendBtn.textContent = 'Thinking...';
+
+                try {
+                    const response = await fetch('/Assistant/Ask', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': getAntiForgeryToken()
+                        },
+                        body: JSON.stringify({
+                            message,
+                            history: history.slice(-6)
+                        })
+                    });
+
+                    if (!response.ok) {
+                        showAlert('Could not contact the library assistant right now. Please refresh or try again.');
+                        return;
+                    }
+
+                    const data = await response.json();
+                    if (rateBadge && typeof data.remainingRequestsThisMinute === 'number') {
+                        rateBadge.textContent = `Remaining this min: ${data.remainingRequestsThisMinute}`;
+                    }
+
+                    if (data.succeeded) {
+                        appendBubble('Library Assistant', data.reply, false, data.recommendedBooks || []);
+                        history.push({ role: 'user', content: message });
+                        history.push({ role: 'assistant', content: data.reply });
+                    } else {
+                        showAlert(data.errorMessage || 'The AI assistant is temporarily unavailable.');
+                    }
+                } catch {
+                    showAlert('Network error while contacting the library assistant. The catalog and borrowing pages still work normally.');
+                } finally {
+                    sendBtn.disabled = false;
+                    sendBtn.textContent = 'Ask';
+                    input.focus();
+                }
+            });
+        })();
+    </script>
+}

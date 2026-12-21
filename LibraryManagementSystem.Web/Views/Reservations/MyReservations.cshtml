@@ -1,0 +1,189 @@
+@using LibraryManagementSystem.Web.Models
+@model MyReservationsViewModel
+@{
+    ViewData["Title"] = "My Reservations";
+    ViewData["PageHeader"] = "My Reservations";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Role: Student · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">My Reservations</h1>
+        <p class="small text-muted-accessible mb-0">
+            Active reservations: <strong>@Model.ActiveCount</strong> of <strong>@Model.MaxAllowed</strong> allowed.
+            When a copy becomes Ready, it is held for <strong>@Model.HoldDurationHours hours</strong>.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-secondary">My Books</a>
+        <a asp-controller="Books" asp-action="Index" class="btn btn-primary">Browse Catalog</a>
+    </div>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h5 fw-bold mb-0">Active Reservations</h2>
+            <p class="small text-muted-accessible mb-0">Ready holds appear first, followed by Waiting queue positions (FIFO).</p>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.ActiveReservations.Count active</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Queue Position</th>
+                    <th scope="col">Reserved (EAT)</th>
+                    <th scope="col">Ready (EAT)</th>
+                    <th scope="col">Hold Expires (EAT)</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.ActiveReservations.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted-accessible">
+                            You have no active reservations. When a book has zero available copies, click <strong>Reserve</strong> on its page to join the queue.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.ActiveReservations)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor · <code>@item.BookIsbn</code></div>
+                            </td>
+                            <td>
+                                <partial name="_ReservationStatusBadge" model="item.Status" />
+                            </td>
+                            <td>
+                                @if (item.Status == ReservationStatus.Ready)
+                                {
+                                    <span class="fw-semibold text-success">Copy held for you</span>
+                                }
+                                else if (item.QueuePosition.HasValue)
+                                {
+                                    <span class="badge text-bg-primary">#@item.QueuePosition in queue</span>
+                                }
+                                else
+                                {
+                                    <span class="small text-muted-accessible">—</span>
+                                }
+                            </td>
+                            <td class="small text-nowrap">@item.CreatedAtEat</td>
+                            <td class="small text-nowrap">@item.ReadyAtEat</td>
+                            <td class="small text-nowrap">
+                                @if (item.Status == ReservationStatus.Ready)
+                                {
+                                    <span class="fw-semibold text-danger">@item.ExpiresAtEat</span>
+                                }
+                                else
+                                {
+                                    <span>@item.ExpiresAtEat</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <div class="d-flex flex-wrap justify-content-end gap-2">
+                                    @if (item.CanFulfill)
+                                    {
+                                        <form asp-controller="Reservations" asp-action="Fulfill" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-success btn-sm">
+                                                Borrow Reserved Copy
+                                            </button>
+                                        </form>
+                                    }
+
+                                    @if (item.CanCancel)
+                                    {
+                                        <form asp-controller="Reservations" asp-action="Cancel" method="post" class="d-inline"
+                                              onsubmit="return confirm('@(item.Status == ReservationStatus.Ready ? "Cancel this Ready reservation? Your held copy will pass immediately to the next student in queue." : "Cancel this Waiting reservation?")');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                Cancel
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Reservation History</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.HistoryReservations.Count past</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reserved (EAT)</th>
+                    <th scope="col">Ready (EAT)</th>
+                    <th scope="col">Completed / Closed (EAT)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.HistoryReservations.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            Past fulfilled, cancelled, and expired reservations will appear here.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.HistoryReservations)
+                    {
+                        var closedAt = item.Status switch
+                        {
+                            ReservationStatus.Fulfilled => item.FulfilledAtEat,
+                            ReservationStatus.Cancelled => item.CancelledAtEat,
+                            ReservationStatus.Expired => item.ExpiredAtEat,
+                            _ => "—"
+                        };
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor</div>
+                            </td>
+                            <td>
+                                <partial name="_ReservationStatusBadge" model="item.Status" />
+                            </td>
+                            <td class="small text-nowrap">@item.CreatedAtEat</td>
+                            <td class="small text-nowrap">@item.ReadyAtEat</td>
+                            <td class="small text-nowrap">@closedAt</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

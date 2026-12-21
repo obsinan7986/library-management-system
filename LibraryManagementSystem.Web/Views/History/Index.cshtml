@@ -1,0 +1,188 @@
+@model BorrowingHistoryPageViewModel
+@{
+    ViewData["Title"] = "Borrowing History";
+    ViewData["PageHeader"] = "Borrowing History";
+    var statuses = new[] { "All", "Pending", "Approved", "Overdue", "Returned", "Rejected", "Cancelled" };
+    var fromValue = Model.FromDate?.ToString("yyyy-MM-dd");
+    var toValue = Model.ToDate?.ToString("yyyy-MM-dd");
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">@(Model.IsStaffView ? "Library Borrowing History" : "My Borrowing History")</h1>
+        <p class="small text-muted-accessible mb-0">
+            @(Model.IsStaffView
+                ? "Search and filter all circulation requests across students using East Africa Time (EAT) dates."
+                : "Your complete request, loan, and return history displayed in East Africa Time (EAT).")
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        @if (Model.IsStaffView)
+        {
+            <a asp-controller="Reports" asp-action="Index" class="btn btn-outline-primary">
+                Open Reports
+            </a>
+        }
+        else
+        {
+            <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-primary">
+                My Books
+            </a>
+        }
+    </div>
+</div>
+
+<form method="get" asp-action="Index" class="lms-card p-3 p-md-4 mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label for="historyQuery" class="form-label small fw-semibold">
+                @(Model.IsStaffView ? "Search Book, ISBN, or Borrower" : "Search Book Title, Author, or ISBN")
+            </label>
+            <input id="historyQuery"
+                   type="search"
+                   name="query"
+                   value="@Model.Query"
+                   class="form-control"
+                   placeholder="@(Model.IsStaffView ? "Title, ISBN, student name or email..." : "Title, author, or ISBN...")" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-2">
+            <label for="historyStatus" class="form-label small fw-semibold">Status</label>
+            <select id="historyStatus" name="status" class="form-select">
+                @foreach (var s in statuses)
+                {
+                    var selected = string.Equals(Model.Status, s, StringComparison.OrdinalIgnoreCase)
+                        || (string.IsNullOrWhiteSpace(Model.Status) && s == "All");
+                    <option value="@s" selected="@selected">@s</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-sm-6 col-md-2">
+            <label for="historyFrom" class="form-label small fw-semibold">From Date (EAT)</label>
+            <input id="historyFrom" type="date" name="fromDate" value="@fromValue" class="form-control" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-2">
+            <label for="historyTo" class="form-label small fw-semibold">To Date (EAT)</label>
+            <input id="historyTo" type="date" name="toDate" value="@toValue" class="form-control" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 fw-bold mb-1">Borrowing Records</h2>
+            <p class="small text-muted-accessible mb-0">Showing page @Model.Results.Page of @Model.Results.TotalPages</p>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Results.TotalCount total matching</span>
+    </div>
+
+    @if (Model.Results.Items.Count == 0)
+    {
+        <div class="p-5 text-center">
+            <div class="fw-semibold mb-1">No borrowing records match your filters</div>
+            <p class="small text-muted-accessible mb-3">Try expanding the EAT date range, selecting "All" statuses, or resetting your search.</p>
+            <a asp-action="Index" class="btn btn-outline-primary btn-sm">Clear Filters</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table lms-table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col" class="lms-col-wide">Book</th>
+                        @if (Model.IsStaffView)
+                        {
+                            <th scope="col" class="lms-col-wide">Borrower</th>
+                        }
+                        <th scope="col">Requested (EAT)</th>
+                        <th scope="col">Borrowed (EAT)</th>
+                        <th scope="col">Due Date (EAT)</th>
+                        <th scope="col">Returned (EAT)</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor &middot; ISBN @item.BookIsbn</div>
+                                @if (!string.IsNullOrWhiteSpace(item.RejectionReason))
+                                {
+                                    <div class="small text-danger mt-1">Reason: @item.RejectionReason</div>
+                                }
+                            </td>
+                            @if (Model.IsStaffView)
+                            {
+                                <td>
+                                    <div class="fw-medium">@item.BorrowerName</div>
+                                    <div class="small text-muted-accessible">@item.BorrowerEmail</div>
+                                </td>
+                            }
+                            <td>@item.RequestDateEat</td>
+                            <td>@item.BorrowDateEat</td>
+                            <td>@item.DueDateEat</td>
+                            <td>@item.ReturnDateEat</td>
+                            <td>
+                                <partial name="_StatusBadge" model="item.Status" />
+                                @if (item.DaysLate > 0 && item.Status is BorrowStatus.Overdue or BorrowStatus.Returned)
+                                {
+                                    <div class="small text-danger mt-1">@item.DaysLate day(s) late</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Results.TotalPages > 1)
+        {
+            <nav class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2" aria-label="Borrowing history pagination">
+                <div class="small text-muted-accessible">
+                    Page @Model.Results.Page of @Model.Results.TotalPages (@Model.Results.TotalCount records)
+                </div>
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(Model.Results.HasPreviousPage ? "" : "disabled")">
+                        <a class="page-link"
+                           asp-action="Index"
+                           asp-route-page="@(Model.Results.Page - 1)"
+                           asp-route-query="@Model.Query"
+                           asp-route-status="@Model.Status"
+                           asp-route-fromDate="@fromValue"
+                           asp-route-toDate="@toValue">Previous</a>
+                    </li>
+                    @for (var p = 1; p <= Model.Results.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.Results.Page ? "active" : "")">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-page="@p"
+                               asp-route-query="@Model.Query"
+                               asp-route-status="@Model.Status"
+                               asp-route-fromDate="@fromValue"
+                               asp-route-toDate="@toValue">@p</a>
+                        </li>
+                    }
+                    <li class="page-item @(Model.Results.HasNextPage ? "" : "disabled")">
+                        <a class="page-link"
+                           asp-action="Index"
+                           asp-route-page="@(Model.Results.Page + 1)"
+                           asp-route-query="@Model.Query"
+                           asp-route-status="@Model.Status"
+                           asp-route-fromDate="@fromValue"
+                           asp-route-toDate="@toValue">Next</a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+</section>

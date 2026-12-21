@@ -1,0 +1,171 @@
+@using LibraryManagementSystem.Web.Repositories
+@model BookListViewModel
+@{
+    ViewData["Title"] = "Book Catalog";
+    ViewData["PageHeader"] = "Book Catalog";
+}
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Library Book Catalog</h1>
+            <p class="small text-muted-accessible mb-0">
+                Search by title, author, or ISBN, filter by category and availability, sort, and browse pages.
+            </p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge rounded-pill text-bg-secondary">@Model.TotalCount total matches</span>
+            @if (Model.CanManageBooks)
+            {
+                <a asp-controller="Books" asp-action="Create" class="btn btn-primary btn-sm">
+                    + Add Book
+                </a>
+            }
+        </div>
+    </div>
+
+    <form asp-controller="Books" asp-action="Index" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label for="catalogQuery" class="form-label small fw-semibold">Search (Title, Author, ISBN)</label>
+            <input id="catalogQuery"
+                   name="query"
+                   type="search"
+                   class="form-control"
+                   placeholder="e.g. Clean Architecture, Kleppmann, 978..."
+                   value="@Model.Query" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="catalogCategory" class="form-label small fw-semibold">Category</label>
+            <select id="catalogCategory" name="category" class="form-select">
+                <option value="">All Categories</option>
+                @foreach (var category in Model.Categories)
+                {
+                    <option value="@category" selected="@(string.Equals(Model.SelectedCategory, category, StringComparison.OrdinalIgnoreCase))">
+                        @category
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-2">
+            <label for="catalogAvailability" class="form-label small fw-semibold">Availability</label>
+            <select id="catalogAvailability" name="availability" class="form-select">
+                <option value="">Any</option>
+                <option value="available" selected="@(string.Equals(Model.Availability, "available", StringComparison.OrdinalIgnoreCase))">Available</option>
+                <option value="unavailable" selected="@(string.Equals(Model.Availability, "unavailable", StringComparison.OrdinalIgnoreCase))">Checked Out</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="catalogSortBy" class="form-label small fw-semibold">Sort By</label>
+            <select id="catalogSortBy" name="sortBy" class="form-select">
+                <option value="@BookSortOption.TitleAsc" selected="@(Model.SortBy == BookSortOption.TitleAsc)">Title (A–Z)</option>
+                <option value="@BookSortOption.TitleDesc" selected="@(Model.SortBy == BookSortOption.TitleDesc)">Title (Z–A)</option>
+                <option value="@BookSortOption.AuthorAsc" selected="@(Model.SortBy == BookSortOption.AuthorAsc)">Author (A–Z)</option>
+                <option value="@BookSortOption.YearDesc" selected="@(Model.SortBy == BookSortOption.YearDesc)">Year (Newest)</option>
+                <option value="@BookSortOption.YearAsc" selected="@(Model.SortBy == BookSortOption.YearAsc)">Year (Oldest)</option>
+                <option value="@BookSortOption.AvailableDesc" selected="@(Model.SortBy == BookSortOption.AvailableDesc)">Most Available</option>
+            </select>
+        </div>
+
+        @if (Model.CanManageBooks)
+        {
+            <div class="col-12 col-md-8">
+                <div class="form-check">
+                    <input id="includeArchived"
+                           name="includeArchived"
+                           type="checkbox"
+                           value="true"
+                           class="form-check-input"
+                           checked="@Model.IncludeArchived" />
+                    <label for="includeArchived" class="form-check-label small">
+                        Include archived books
+                    </label>
+                </div>
+            </div>
+        }
+
+        <div class="col-12 @(Model.CanManageBooks ? "col-md-4" : "") d-flex justify-content-md-end gap-2">
+            <button type="submit" class="btn btn-primary px-4">Apply Filters</button>
+            <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+@if (Model.Books.Count == 0)
+{
+    <div class="lms-card p-5 text-center">
+        <h2 class="h5 fw-bold mb-2">No books matched your filters</h2>
+        <p class="text-muted-accessible mb-3">
+            Try clearing your search term or selecting a different category.
+        </p>
+        <a asp-controller="Books" asp-action="Index" class="btn btn-primary">Show All Books</a>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        @foreach (var book in Model.Books)
+        {
+            <div class="col-12 col-md-6 col-xl-4">
+                <partial name="_BookCard" model="book" />
+            </div>
+        }
+    </div>
+
+    @if (Model.TotalPages > 1)
+    {
+        <nav aria-label="Catalog pagination">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                    <a class="page-link"
+                       asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-category="@Model.SelectedCategory"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       asp-route-page="@(Model.Page - 1)">
+                        Previous
+                    </a>
+                </li>
+                @for (var p = 1; p <= Model.TotalPages; p++)
+                {
+                    <li class="page-item @(p == Model.Page ? "active" : "")">
+                        <a class="page-link"
+                           asp-controller="Books"
+                           asp-action="Index"
+                           asp-route-query="@Model.Query"
+                           asp-route-category="@Model.SelectedCategory"
+                           asp-route-availability="@Model.Availability"
+                           asp-route-sortBy="@Model.SortBy"
+                           asp-route-includeArchived="@Model.IncludeArchived"
+                           asp-route-page="@p">
+                            @p
+                        </a>
+                    </li>
+                }
+                <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                    <a class="page-link"
+                       asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-category="@Model.SelectedCategory"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       asp-route-page="@(Model.Page + 1)">
+                        Next
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    }
+}

@@ -1,0 +1,590 @@
+﻿@model HomeViewModel
+@{
+    ViewData["Title"] = "University Library Home";
+    ViewData["PageHeader"] = "City Central University Library";
+    var dashboardAction = Model.CurrentRole switch
+    {
+        "Admin" => "Admin",
+        "Librarian" => "Librarian",
+        _ => "Student"
+    };
+}
+
+@* A. Welcome Hero Section *@
+<section class="lms-home-hero mb-5" aria-label="Welcome hero">
+    <img src="@Model.HeroImageUrl"
+         alt="University library reading hall and bookshelves"
+         class="lms-home-hero-img" />
+    <div class="lms-home-hero-overlay p-3 p-sm-4 p-md-5">
+        <div class="row w-100 align-items-center g-4">
+            <div class="col-lg-9 col-xl-8 text-white">
+                <span class="lms-home-eyebrow mb-3">
+                    City Central University Library
+                </span>
+                <h1 class="display-5 fw-bold mb-3 text-white">
+                    Discover. Learn. Grow.
+                </h1>
+                <p class="lead mb-4" style="color: rgba(255, 255, 255, 0.92); max-width: 620px;">
+                    Your gateway to knowledge, academic resources, and endless possibilities.
+                </p>
+
+                <form asp-controller="Books" asp-action="Index" method="get" class="lms-home-search-bar mb-4" role="search">
+                    <label for="heroBookSearch" class="visually-hidden">Search library books by title, author, or ISBN</label>
+                    <div class="row g-2 align-items-center">
+                        <div class="col-12 col-sm">
+                            <input id="heroBookSearch"
+                                   type="search"
+                                   name="query"
+                                   class="form-control form-control-lg"
+                                   placeholder="Search by book title, author, or ISBN..." />
+                        </div>
+                        <div class="col-12 col-sm-auto d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg px-4">
+                                Search Catalog
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a asp-controller="Books" asp-action="Index" class="btn lms-btn-gold btn-lg px-4">
+                        Explore Books
+                    </a>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-controller="Dashboard" asp-action="@dashboardAction" class="btn btn-outline-light btn-lg px-4">
+                            Go to My Dashboard
+                        </a>
+                        @if (Model.IsStudentAuthenticated)
+                        {
+                            <a asp-controller="Assistant" asp-action="Index" class="btn btn-outline-light btn-lg px-3">
+                                Ask AI Assistant
+                            </a>
+                        }
+                    }
+                    else
+                    {
+                        <a asp-controller="Account" asp-action="Login" class="btn btn-outline-light btn-lg px-4">
+                            Sign In
+                        </a>
+                        <a asp-controller="Account" asp-action="Register" class="btn btn-outline-light btn-lg px-4">
+                            Student Register
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@* B. Library Statistics *@
+<section class="mb-5" aria-label="Library statistics">
+    <div class="row g-3">
+        @foreach (var stat in Model.Stats)
+        {
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="h-100 lms-home-stat-card">
+                    <partial name="_StatCard" model="stat" />
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+@* C. Featured Books *@
+<section class="mb-5" aria-label="Featured books">
+    <div class="lms-home-showcase-card lms-home-showcase-gold p-3 p-md-4 mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 col-md-5 col-lg-4">
+                <div class="lms-home-media-frame">
+                    <img src="@Model.FeaturedBooksImageUrl"
+                         alt="Stack of hardcover academic books open on a wooden reading desk"
+                         class="lms-home-media-img"
+                         loading="lazy"
+                         decoding="async" />
+                </div>
+            </div>
+            <div class="col-12 col-md-7 col-lg-8 min-w-0">
+                <span class="lms-home-gold-pill mb-2">Curated Academic Collection</span>
+                <h2 class="h4 fw-bold mb-2">Featured Books &amp; Course References</h2>
+                <p class="text-muted-accessible mb-3">
+                    Explore essential university textbooks, software engineering monographs, and peer-reviewed reference titles available for physical borrowing and digital download.
+                </p>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a asp-controller="Books" asp-action="Index" class="btn btn-primary">
+                        Explore Full Catalog
+                    </a>
+                    <a asp-controller="Books" asp-action="Index" asp-route-availability="available" class="btn btn-outline-primary">
+                        Available Titles Only
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.StudentEligibilityBanner))
+    {
+        <div class="alert alert-warning py-2 px-3 small mb-3" role="status">
+            <strong>Borrowing Notice:</strong> @Model.StudentEligibilityBanner
+        </div>
+    }
+
+    @if (Model.FeaturedBooks.Count == 0)
+    {
+        <div class="lms-card p-4 text-center text-muted-accessible">
+            No books are currently available in the catalog.
+        </div>
+    }
+    else
+    {
+        <div class="lms-book-grid">
+            @foreach (var book in Model.FeaturedBooks)
+            {
+                <partial name="_HomeBookCard" model="book" />
+            }
+        </div>
+    }
+</section>
+
+@* D. Recently Added Books *@
+<section class="mb-5" aria-label="Recently added books">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div>
+            <div class="lms-home-section-kicker mb-1">Fresh Arrivals</div>
+            <h2 class="h4 fw-bold mb-0">Recently Added Books</h2>
+        </div>
+
+        <a asp-controller="Books" asp-action="Index" asp-route-sortBy="YearDesc" class="btn btn-outline-primary btn-sm">
+            See All Arrivals
+        </a>
+    </div>
+
+    @if (Model.RecentlyAddedBooks.Count == 0)
+    {
+        <div class="lms-card p-4 text-center text-muted-accessible">
+            Newly cataloged books will appear here once added to the collection.
+        </div>
+    }
+    else
+    {
+        var isAnimatedMarquee = Model.RecentlyAddedBooks.Count > 1;
+        var repeatPerHalf = Model.RecentlyAddedBooks.Count == 2 ? 2 : 1;
+        var slidesPerHalf = Model.RecentlyAddedBooks.Count * repeatPerHalf;
+        var durationSeconds = Math.Max(20, slidesPerHalf * 4.5).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        var carouselViewData = new ViewDataDictionary(ViewData)
+        {
+            ["ShowShelfOnCover"] = true,
+            ["EagerLoadCover"] = true
+        };
+        <div class="lms-recent-carousel"
+             id="recentBooksCarousel"
+             role="region"
+             aria-roledescription="carousel"
+             aria-label="Recently added books">
+            <div class="lms-carousel-viewport">
+                <div class="lms-carousel-track @(isAnimatedMarquee ? "lms-carousel-track-animated" : "lms-carousel-track-static")"
+                     style="@(isAnimatedMarquee ? $"--lms-marquee-duration: {durationSeconds}s;" : null)">
+                    <div class="lms-carousel-group">
+                        @for (var pass = 0; pass < repeatPerHalf; pass++)
+                        {
+                            var isFillerPass = pass > 0;
+                            @foreach (var book in Model.RecentlyAddedBooks)
+                            {
+                                if (isFillerPass)
+                                {
+                                    <div class="lms-carousel-slide" aria-hidden="true" inert>
+                                        <partial name="_HomeBookCard"
+                                                 model="book"
+                                                 view-data="carouselViewData" />
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="lms-carousel-slide" role="group" aria-roledescription="slide" aria-label="@book.Title">
+                                        <partial name="_HomeBookCard"
+                                                 model="book"
+                                                 view-data="carouselViewData" />
+                                    </div>
+                                }
+                            }
+                        }
+                    </div>
+
+                    @if (isAnimatedMarquee)
+                    {
+                        <div class="lms-carousel-group" aria-hidden="true" inert>
+                            @for (var pass = 0; pass < repeatPerHalf; pass++)
+                            {
+                                @foreach (var book in Model.RecentlyAddedBooks)
+                                {
+                                    <div class="lms-carousel-slide">
+                                        <partial name="_HomeBookCard"
+                                                 model="book"
+                                                 view-data="carouselViewData" />
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@* E. Explore Book Categories *@
+<section class="mb-5" aria-label="Explore book categories">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div>
+            <div class="lms-home-section-kicker mb-1">Browse by Subject</div>
+            <h2 class="h4 fw-bold mb-0">Explore Book Categories</h2>
+        </div>
+        <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            All Categories
+        </a>
+    </div>
+
+    @if (Model.Categories.Count == 0)
+    {
+        <div class="lms-card p-4 text-center text-muted-accessible">
+            Categories will appear as books are added to the library.
+        </div>
+    }
+    else
+    {
+        <div class="lms-category-grid">
+            @foreach (var cat in Model.Categories)
+            {
+                <a asp-controller="Books" asp-action="Index" asp-route-category="@cat.Name" class="lms-home-category-card">
+                    <div class="lms-home-category-content">
+                        <span class="lms-home-category-icon" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492z" />
+                            </svg>
+                        </span>
+                        <div class="lms-home-category-text">
+                            <div class="lms-home-category-title">@cat.Name</div>
+                            <div class="lms-home-category-meta">@cat.BookCount title(s) &middot; @cat.AvailableCopies avail.</div>
+                        </div>
+                    </div>
+                    <span class="lms-home-category-arrow" aria-hidden="true">&rarr;</span>
+                </a>
+            }
+        </div>
+    }
+</section>
+
+@* F. My Current Borrowings *@
+<section class="mb-5" aria-label="My current borrowings">
+    <div class="lms-card overflow-hidden">
+        <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <div class="lms-home-section-kicker mb-1">Personal Circulation</div>
+                <h2 class="h5 fw-bold mb-0">My Current Borrowings</h2>
+            </div>
+            @if (Model.IsStudentAuthenticated)
+            {
+                <div class="d-flex gap-2">
+                    <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary btn-sm">Borrowing History</a>
+                    <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-primary btn-sm">Open My Books</a>
+                </div>
+            }
+            else if (Model.IsStaffAuthenticated)
+            {
+                <div class="d-flex gap-2">
+                    <a asp-controller="Borrowings" asp-action="Pending" class="btn btn-outline-primary btn-sm">Pending Requests</a>
+                    <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-primary btn-sm">Active Loans &amp; Returns</a>
+                </div>
+            }
+            else
+            {
+                <a asp-controller="Account" asp-action="Login" class="btn btn-primary btn-sm">Sign In to View</a>
+            }
+        </div>
+
+        @if (User.Identity?.IsAuthenticated != true)
+        {
+            <div class="p-4 p-md-5 text-center">
+                <p class="mb-3 text-muted-accessible">
+                    Sign in with your university student account to track active loans, due dates (EAT), pending requests, and fines.
+                </p>
+                <div class="d-flex justify-content-center gap-2">
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-primary">Sign In</a>
+                    <a asp-controller="Account" asp-action="Register" class="btn btn-outline-primary">Create Student Account</a>
+                </div>
+            </div>
+        }
+        else if (Model.IsStaffAuthenticated)
+        {
+            <div class="p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div>
+                    <div class="fw-semibold mb-1">Signed in as @Model.CurrentRole</div>
+                    <p class="small text-muted-accessible mb-0">
+                        Manage student borrow approvals, returns, fines, and library reports from your desk workspace.
+                    </p>
+                </div>
+                <a asp-controller="Dashboard" asp-action="@dashboardAction" class="btn btn-primary">
+                    Open @Model.CurrentRole Dashboard
+                </a>
+            </div>
+        }
+        else if (Model.MyCurrentBorrowings.Count == 0)
+        {
+            <div class="p-4 text-center text-muted-accessible">
+                You have no active loans or pending requests right now. Explore Featured or Recommended Books below to borrow up to 3 books.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table lms-table align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="lms-col-wide">Book</th>
+                            <th scope="col">Requested (EAT)</th>
+                            <th scope="col">Due Date (EAT)</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.MyCurrentBorrowings)
+                        {
+                            <tr>
+                                <td>
+                                    <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                        @item.BookTitle
+                                    </a>
+                                    <div class="small text-muted-accessible">@item.BookAuthor</div>
+                                </td>
+                                <td>@item.RequestDateEat</td>
+                                <td class="fw-medium">@item.DueDateEat</td>
+                                <td><partial name="_StatusBadge" model="item.Status" /></td>
+                                <td class="text-end">
+                                    <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="btn btn-outline-primary btn-sm">
+                                        Details
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</section>
+
+@* G. Recommended Books *@
+<section class="mb-4" aria-label="Recommended books">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div>
+            <div class="lms-home-section-kicker mb-1">Ready for Checkout</div>
+            <h2 class="h4 fw-bold mb-0">Recommended Books</h2>
+        </div>
+        <a asp-controller="Books" asp-action="Index" asp-route-availability="available" class="btn btn-outline-primary btn-sm">
+            View All Available
+        </a>
+    </div>
+
+    @if (Model.RecommendedBooks.Count == 0)
+    {
+        <div class="lms-card p-4 text-center text-muted-accessible">
+            All catalog titles are currently checked out. Check back soon or browse the full catalog.
+        </div>
+    }
+    else
+    {
+        <div class="lms-book-grid">
+            @foreach (var book in Model.RecommendedBooks)
+            {
+                <partial name="_HomeBookCard"
+                         model="book"
+                         view-data='new ViewDataDictionary(ViewData) { ["ShowSummary"] = true }' />
+            }
+        </div>
+    }
+</section>
+
+@* H. Why Choose Our Library *@
+<section class="mb-5" aria-label="Why choose our library">
+    <div class="lms-home-showcase-card p-3 p-md-4 p-lg-5">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 col-lg-5">
+                <div class="lms-home-media-frame">
+                    <img src="@Model.WhyChooseImageUrl"
+                         alt="University students reading and studying inside a sunlit library hall"
+                         class="lms-home-media-img"
+                         loading="lazy"
+                         decoding="async" />
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-7 min-w-0">
+                <span class="lms-home-gold-pill mb-2">Student-Centered Services</span>
+                <h2 class="h3 fw-bold mb-2">Why Choose Our Library</h2>
+                <p class="text-muted-accessible mb-4">
+                    Built for focused research, coursework deadlines, and fair campus access with transparent borrowing workflows in East Africa Time.
+                </p>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-sm-6">
+                        <div class="lms-home-benefit-item">
+                            <span class="lms-home-benefit-icon" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
+                                </svg>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold small">14-Day Standard Loans</div>
+                                <div class="small text-muted-accessible">Hold up to 3 books with optional 7-day librarian extensions.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="lms-home-benefit-item">
+                            <span class="lms-home-benefit-icon" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5z" />
+                                </svg>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold small">Digital Course Materials</div>
+                                <div class="small text-muted-accessible">Download verified PDF, PPT, and PPTX study companions directly.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="lms-home-benefit-item">
+                            <span class="lms-home-benefit-icon" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2M8 1.918l-.797.161A4 4 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4 4 0 0 0-3.203-3.92z" />
+                                </svg>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold small">Real-Time Alerts &amp; Reminders</div>
+                                <div class="small text-muted-accessible">Instant approval updates and 2-day due reminders in EAT.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="lms-home-benefit-item">
+                            <span class="lms-home-benefit-icon" aria-hidden="true">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M5 4a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1zm-.5 2.5A.5.5 0 0 1 5 6h6a.5.5 0 0 1 0 1H5a.5.5 0 0 1-.5-.5M5 8a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1z" />
+                                    <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1z" />
+                                </svg>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold small">Catalog Search &amp; AI Help</div>
+                                <div class="small text-muted-accessible">Search by title, author, or ISBN and ask policy questions safely.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-controller="Books" asp-action="Index" class="btn lms-btn-gold">
+                        Browse Book Catalog
+                    </a>
+                    @if (Model.IsStudentAuthenticated)
+                    {
+                        <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-primary">
+                            View My Borrowed Books
+                        </a>
+                    }
+                    else if (Model.IsStaffAuthenticated)
+                    {
+                        <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-outline-primary">
+                            Manage Active Loans
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-controller="Account" asp-action="Register" class="btn btn-outline-primary">
+                            Create Student Account
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@* I. About Our Library *@
+<section class="mb-4" aria-label="About our library">
+    <div class="lms-home-showcase-card lms-home-showcase-gold p-3 p-md-4 p-lg-5">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 col-lg-7 min-w-0 order-2 order-lg-1">
+                <div class="lms-home-section-kicker mb-2">City Central Campus</div>
+                <h2 class="h3 fw-bold mb-2">About Our Library</h2>
+                <p class="text-muted-accessible mb-3">
+                    City Central University Library brings together peaceful multi-level reading halls, print engineering &amp; computing collections, and a modern digital borrowing portal built for students, librarians, and faculty.
+                </p>
+                <p class="text-muted-accessible mb-4">
+                    Whether reserving physical textbooks before exams or accessing verified lecture files online, our catalog and desk circulation services keep every department connected in real time.
+                </p>
+
+                <div class="row g-3 mb-4">
+                    @if (Model.Stats.Count >= 2)
+                    {
+                        <div class="col-6 col-sm-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary">
+                                <div class="small text-muted-accessible">Catalog Titles</div>
+                                <div class="h5 fw-bold mb-0">@Model.Stats[0].Value</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary">
+                                <div class="small text-muted-accessible">Copies Available</div>
+                                <div class="h5 fw-bold mb-0">@Model.Stats[1].Value</div>
+                            </div>
+                        </div>
+                    }
+                    <div class="col-12 col-sm-4">
+                        <div class="p-3 rounded-3 border bg-body-tertiary">
+                            <div class="small text-muted-accessible">Standard Period</div>
+                            <div class="h5 fw-bold mb-0">14 Days</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-controller="Books" asp-action="Index" class="btn btn-primary">
+                        Explore All Books
+                    </a>
+                    @if (Model.IsStudentAuthenticated)
+                    {
+                        <a asp-controller="Assistant" asp-action="Index" class="btn btn-outline-primary">
+                            Ask Library AI Assistant
+                        </a>
+                    }
+                    else if (Model.IsStaffAuthenticated)
+                    {
+                        <a asp-controller="Dashboard" asp-action="@dashboardAction" class="btn btn-outline-primary">
+                            Open @Model.CurrentRole Dashboard
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-controller="Account" asp-action="Login" class="btn btn-outline-primary">
+                            Sign In to Library
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-5 order-1 order-lg-2">
+                <div class="lms-home-media-frame">
+                    <img src="@Model.AboutLibraryImageUrl"
+                         alt="Multi-level modern university library interior with reading tables and bookshelves"
+                         class="lms-home-media-img"
+                         loading="lazy"
+                         decoding="async" />
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

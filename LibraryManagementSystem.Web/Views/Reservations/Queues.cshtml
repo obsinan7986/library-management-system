@@ -1,0 +1,92 @@
+@model ReservationQueuesViewModel
+@{
+    ViewData["Title"] = "Reservation Queues";
+    ViewData["PageHeader"] = "Reservation Queues";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-success mb-2">Circulation Desk · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">Reservation Queues</h1>
+        <p class="small text-muted-accessible mb-0">
+            Monitor books with Ready holds and Waiting queues. Open any book to inspect its full FIFO queue and history.
+        </p>
+    </div>
+    <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">Browse Catalog</a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-lg-4">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Books With Queues", Value = Model.Queues.Count.ToString(), Subtitle = "Active reservation queues", Tone = "primary", IconName = "book" }' />
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Ready Holds", Value = Model.TotalReadyHolds.ToString(), Subtitle = "Copies currently held", Tone = "success", IconName = "check" }' />
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4">
+        <partial name="_StatCard" model='new StatCardViewModel { Title = "Waiting Students", Value = Model.TotalWaitingEntries.ToString(), Subtitle = "In FIFO queue order", Tone = "warning", IconName = "clock" }' />
+    </div>
+</div>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Books With Active Reservations</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Queues.Count book(s)</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Copies (Avail / Held / Total)</th>
+                    <th scope="col">Ready Holds</th>
+                    <th scope="col">Waiting</th>
+                    <th scope="col">Next Expiry (EAT)</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Queues.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            No books currently have active reservations. You can also open any book's queue from its details page.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var q in Model.Queues)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@q.BookId" class="fw-semibold text-decoration-none">
+                                    @q.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@q.BookAuthor · <code>@q.BookIsbn</code></div>
+                            </td>
+                            <td class="small text-nowrap">
+                                <strong>@q.AvailableCopies</strong> avail &middot;
+                                <strong>@q.HeldCopies</strong> held &middot;
+                                <strong>@q.TotalCopies</strong> total
+                            </td>
+                            <td><span class="badge text-bg-success">@q.ReadyCount</span></td>
+                            <td><span class="badge text-bg-warning">@q.WaitingCount</span></td>
+                            <td class="small text-nowrap">@q.EarliestExpiryEat</td>
+                            <td class="text-end">
+                                <a asp-controller="Reservations" asp-action="Queue" asp-route-bookId="@q.BookId" class="btn btn-primary btn-sm">
+                                    View Queue
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

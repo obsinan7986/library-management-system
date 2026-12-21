@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - City Central Library</title>
+    <script>
+        (() => {
+            try {
+                const saved = localStorage.getItem('lms-theme');
+                const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-bs-theme', saved || preferred);
+            } catch {
+                document.documentElement.setAttribute('data-bs-theme', 'light');
+            }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div class="lms-shell">
+        <partial name="_Sidebar" />
+
+        <div class="lms-main-wrapper">
+            <partial name="_TopBar" />
+
+            <main id="main-content" role="main" class="flex-grow-1 p-3 p-lg-4">
+                <div class="container-fluid px-0" style="max-width: 1280px;">
+                    @RenderBody()
+                </div>
+            </main>
+
+            <footer class="lms-footer px-3 px-lg-4 py-3 mt-auto">
+                <div class="container-fluid px-0 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small text-center text-sm-start" style="max-width: 1280px;">
+                    <div>
+                        &copy; @DateTime.UtcNow.Year City Central Library &mdash; Circulation times shown in East Africa Time (EAT, UTC+03:00)
+                    </div>
+                    <div class="d-flex flex-wrap justify-content-center gap-3">
+                        <a class="text-decoration-none" asp-controller="Books" asp-action="Index">Catalog</a>
+                        <a class="text-decoration-none" asp-controller="Dashboard" asp-action="Student">Student</a>
+                        <a class="text-decoration-none" href="/health">Health</a>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <div id="liveToastContainer"
+         class="toast-container position-fixed bottom-0 end-0 p-3"
+         style="z-index: 1090;"
+         aria-live="polite"
+         aria-atomic="true"></div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/lib/signalr/signalr.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

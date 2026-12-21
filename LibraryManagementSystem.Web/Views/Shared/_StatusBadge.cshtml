@@ -1,0 +1,18 @@
+@model BorrowStatus
+@{
+    var (cssClass, iconKind) = Model switch
+    {
+        BorrowStatus.Pending => ("lms-status-pending", "pending"),
+        BorrowStatus.Approved => ("lms-status-approved", "approved"),
+        BorrowStatus.Rejected => ("lms-status-rejected", "rejected"),
+        BorrowStatus.Returned => ("lms-status-returned", "returned"),
+        BorrowStatus.Overdue => ("lms-status-overdue", "overdue"),
+        BorrowStatus.Cancelled => ("lms-status-cancelled", "cancelled"),
+        _ => ("lms-status-pending", "pending")
+    };
+}
+
+<span class="lms-status-badge @cssClass">
+    <partial name="_StatusIcon" model="iconKind" />
+    <span>@Model.ToString()</span>
+</span>

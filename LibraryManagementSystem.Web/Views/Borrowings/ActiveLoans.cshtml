@@ -1,0 +1,189 @@
+@model ActiveLoansViewModel
+@{
+    ViewData["Title"] = "Active Loans & Returns";
+    ViewData["PageHeader"] = "Active Loans & Returns";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-success mb-2">Circulation Desk · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">Active Loans &amp; Returns</h1>
+        <p class="small text-muted-accessible mb-0">
+            Search active loans and record returns. Late returns generate one final fine of KES 20 per EAT calendar day late.
+        </p>
+    </div>
+    <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-primary">
+        Manage Fines
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <form asp-controller="Borrowings" asp-action="ActiveLoans" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-9">
+            <label for="activeLoansQuery" class="form-label small fw-semibold">Search Active Loans</label>
+            <input id="activeLoansQuery"
+                   name="query"
+                   type="search"
+                   class="form-control"
+                   placeholder="Search by student name, email, book title, author, or ISBN..."
+                   value="@Model.Query" />
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+            <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Checked-Out Books</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count active</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Borrowed (EAT)</th>
+                    <th scope="col">Due Date (EAT)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            No active loans matched your search.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible"><code>@item.BookIsbn</code></div>
+                            </td>
+                            <td class="small text-nowrap">@item.BorrowedAtEat</td>
+                            <td class="small">
+                                <div class="text-nowrap fw-medium">@item.DueAtEat</div>
+                                @if (item.ExtensionCount > 0)
+                                {
+                                    <div class="mt-1">
+                                        <span class="lms-status-badge lms-status-approved">
+                                            <partial name="_StatusIcon" model='"approved"' />
+                                            <span>Extended (@item.ExtensionCount/1)</span>
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(item.ExtensionReason))
+                                    {
+                                        <div class="text-muted-accessible mt-1">Reason: @item.ExtensionReason</div>
+                                    }
+                                }
+                            </td>
+                            <td>
+                                <partial name="_StatusBadge" model="item.DisplayStatus" />
+                                @if (item.AccruedOverdueAmountKes > 0)
+                                {
+                                    <div class="small text-danger fw-semibold mt-1">
+                                        @item.DaysLateEat day(s) late · KES @item.AccruedOverdueAmountKes.ToString("N2")
+                                    </div>
+                                }
+                            </td>
+                            <td class="text-end" style="min-width: 280px;">
+                                <div class="d-flex flex-column align-items-end gap-2">
+                                    <div class="d-flex justify-content-end flex-wrap gap-2">
+                                        <form asp-controller="Borrowings" asp-action="Return" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="hidden" name="query" value="@Model.Query" />
+                                            <button type="submit" class="btn btn-primary btn-sm">
+                                                Record Return
+                                            </button>
+                                        </form>
+
+                                        @if (Model.IsDevelopment)
+                                        {
+                                            <form asp-controller="Borrowings" asp-action="SimulateOverdue" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Development-only helper: shift due date 3 days into the past?');">
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="daysPastDue" value="3" />
+                                                <input type="hidden" name="query" value="@Model.Query" />
+                                                <button type="submit" class="btn btn-outline-warning btn-sm" title="Development testing only">
+                                                    Dev: Make 3d Overdue
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+
+                                    @if (item.CanExtend)
+                                    {
+                                        <form asp-controller="Borrowings"
+                                              asp-action="ExtendDueDate"
+                                              method="post"
+                                              class="d-flex flex-wrap flex-sm-nowrap justify-content-end gap-1 w-100"
+                                              onsubmit="return confirm('Extend this active loan due date? Maximum 1 extension allowed.');">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="hidden" name="query" value="@Model.Query" />
+                                            <label for="extend-days-@item.Id" class="visually-hidden">Extension days</label>
+                                            <select id="extend-days-@item.Id"
+                                                    name="extensionDays"
+                                                    class="form-select form-select-sm"
+                                                    style="width: 96px; flex-shrink: 0;">
+                                                @for (var d = 1; d <= 7; d++)
+                                                {
+                                                    <option value="@d" selected="@(d == 7)">+@d day@(d == 1 ? "" : "s")</option>
+                                                }
+                                            </select>
+                                            <label for="extend-reason-@item.Id" class="visually-hidden">Extension reason</label>
+                                            <input id="extend-reason-@item.Id"
+                                                   name="reason"
+                                                   type="text"
+                                                   required
+                                                   maxlength="200"
+                                                   class="form-control form-control-sm"
+                                                   style="min-width: 140px;"
+                                                   placeholder="Extension reason..." />
+                                            <button type="submit" class="btn btn-outline-primary btn-sm">
+                                                Extend
+                                            </button>
+                                        </form>
+                                    }
+                                    else if (item.HasUnpaidFine)
+                                    {
+                                        <span class="small text-danger">Extension blocked: unpaid fine</span>
+                                    }
+                                    else if (item.DisplayStatus == BorrowStatus.Overdue || item.DaysLateEat > 0)
+                                    {
+                                        <span class="small text-danger">Extension blocked: loan overdue</span>
+                                    }
+                                    else if (item.ExtensionCount > 0)
+                                    {
+                                        <span class="small text-muted-accessible">Max extension used (1/1)</span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

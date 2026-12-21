@@ -1,0 +1,89 @@
+@model NotificationListViewModel
+@{
+    ViewData["Title"] = "Notifications";
+    ViewData["PageHeader"] = "Notifications";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Real-Time · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">My Notifications</h1>
+        <p class="small text-muted-accessible mb-0">
+            Click any notification to jump directly to the related page and mark it as read.
+        </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Notifications" asp-action="Index" asp-route-unreadOnly="false"
+           class="btn btn-sm @(!Model.UnreadOnly ? "btn-primary" : "btn-outline-secondary")">
+            All
+        </a>
+        <a asp-controller="Notifications" asp-action="Index" asp-route-unreadOnly="true"
+           class="btn btn-sm @(Model.UnreadOnly ? "btn-primary" : "btn-outline-secondary")">
+            Unread (@Model.UnreadCount)
+        </a>
+
+        @if (Model.UnreadCount > 0)
+        {
+            <form asp-controller="Notifications" asp-action="MarkAllRead" method="post" class="d-inline">
+                <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+                <button type="submit" class="btn btn-outline-success btn-sm">
+                    Mark All Read
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card overflow-hidden">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="p-5 text-center text-muted-accessible">
+            @(Model.UnreadOnly ? "You have no unread notifications." : "You have no notifications yet.")
+        </div>
+    }
+    else
+    {
+        <div class="list-group list-group-flush">
+            @foreach (var item in Model.Items)
+            {
+                <div class="list-group-item p-3 p-md-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 @(item.IsRead ? "" : "bg-body-tertiary")">
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            @if (!item.IsRead)
+                            {
+                                <span class="badge text-bg-primary">Unread</span>
+                            }
+                            <a href="@item.OpenUrl" class="fw-bold text-decoration-none">
+                                @item.Title
+                            </a>
+                        </div>
+                        <p class="mb-1 small">@item.Message</p>
+                        <div class="small text-muted-accessible">@item.CreatedAtEat</div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <a href="@item.OpenUrl" class="btn btn-outline-primary btn-sm">
+                            Open
+                        </a>
+                        @if (!item.IsRead)
+                        {
+                            <form asp-controller="Notifications" asp-action="MarkRead" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                    Mark Read
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>

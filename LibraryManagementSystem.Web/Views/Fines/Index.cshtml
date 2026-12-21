@@ -1,0 +1,155 @@
+@model FineListViewModel
+@{
+    ViewData["Title"] = "Fines";
+    ViewData["PageHeader"] = "Library Fines";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">KES 20 / EAT Day Late</span>
+        <h1 class="h3 fw-bold mb-1">Library Fines</h1>
+        <p class="small text-muted-accessible mb-0">
+            Librarians and Admins can mark fines paid. Only Admins can waive a fine with a reason.
+        </p>
+    </div>
+    <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-outline-secondary">
+        Active Loans &amp; Returns
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <form asp-controller="Fines" asp-action="Index" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-6">
+            <label for="finesQuery" class="form-label small fw-semibold">Search Fines</label>
+            <input id="finesQuery"
+                   name="query"
+                   type="search"
+                   class="form-control"
+                   placeholder="Student name, email, book title, or reason..."
+                   value="@Model.Query" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="finesStatus" class="form-label small fw-semibold">Status</label>
+            <select id="finesStatus" name="status" class="form-select">
+                <option value="">All</option>
+                <option value="unpaid" selected="@(string.Equals(Model.StatusFilter, "unpaid", StringComparison.OrdinalIgnoreCase))">Unpaid</option>
+                <option value="paid" selected="@(string.Equals(Model.StatusFilter, "paid", StringComparison.OrdinalIgnoreCase))">Paid</option>
+                <option value="waived" selected="@(string.Equals(Model.StatusFilter, "waived", StringComparison.OrdinalIgnoreCase))">Waived</option>
+            </select>
+        </div>
+        <div class="col-12 col-sm-6 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+            <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Fine Ledger</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Fines.Count fine(s)</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col" class="lms-col-wide">Book &amp; Reason</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Issued (EAT)</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Fines.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            No fines matched your filters.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var fine in Model.Fines)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@fine.StudentName</div>
+                                <div class="small text-muted-accessible">@fine.StudentEmail</div>
+                            </td>
+                            <td class="small">
+                                <div class="fw-semibold">@fine.BookTitle</div>
+                                <div class="text-muted-accessible">@fine.Reason</div>
+                                @if (!string.IsNullOrWhiteSpace(fine.WaiveReason))
+                                {
+                                    <div class="text-primary mt-1"><strong>Waive reason:</strong> @fine.WaiveReason</div>
+                                }
+                            </td>
+                            <td class="fw-semibold text-nowrap">@fine.Currency @fine.Amount.ToString("N2")</td>
+                            <td class="small text-nowrap">@fine.IssuedAtEat</td>
+                            <td>
+                                <span class="lms-status-badge @(fine.IsWaived ? "lms-status-returned" : fine.IsPaid ? "lms-status-approved" : "lms-status-overdue")">
+                                    <partial name="_StatusIcon" model='@(fine.IsWaived ? "waived" : fine.IsPaid ? "paid" : "unpaid")' />
+                                    <span>@fine.StatusLabel</span>
+                                </span>
+                                @if (fine.IsSettled)
+                                {
+                                    <div class="small text-muted-accessible mt-1">@fine.SettledAtEat</div>
+                                }
+                            </td>
+                            <td class="text-end" style="min-width: 240px;">
+                                @if (fine.IsSettled)
+                                {
+                                    <span class="small text-muted-accessible">Settled</span>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-column flex-sm-row justify-content-end align-items-sm-center gap-2">
+                                        <form asp-controller="Fines" asp-action="MarkPaid" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@fine.Id" />
+                                            <input type="hidden" name="status" value="@Model.StatusFilter" />
+                                            <input type="hidden" name="query" value="@Model.Query" />
+                                            <button type="submit" class="btn btn-success btn-sm text-nowrap">
+                                                Mark Paid
+                                            </button>
+                                        </form>
+
+                                        @if (Model.IsAdmin)
+                                        {
+                                            <form asp-controller="Fines" asp-action="Waive" method="post" class="d-flex flex-wrap flex-sm-nowrap gap-1 min-w-0"
+                                                  onsubmit="return confirm('Waive this fine permanently with the entered reason?');">
+                                                <input type="hidden" name="id" value="@fine.Id" />
+                                                <input type="hidden" name="status" value="@Model.StatusFilter" />
+                                                <input type="hidden" name="query" value="@Model.Query" />
+                                                <label for="waive-reason-@fine.Id" class="visually-hidden">Waive reason</label>
+                                                <input id="waive-reason-@fine.Id"
+                                                       name="reason"
+                                                       type="text"
+                                                       required
+                                                       maxlength="200"
+                                                       class="form-control form-control-sm"
+                                                       style="min-width: 140px;"
+                                                       placeholder="Waive reason..." />
+                                                <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">
+                                                    Waive
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

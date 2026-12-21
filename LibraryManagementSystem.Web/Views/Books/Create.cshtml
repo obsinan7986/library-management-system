@@ -1,0 +1,37 @@
+@model BookFormViewModel
+@{
+    ViewData["Title"] = "Add Book";
+    ViewData["PageHeader"] = "Add New Book";
+}
+
+<div class="row justify-content-center py-2">
+    <div class="col-12 col-lg-9">
+        @if (Model.Notice is not null)
+        {
+            <partial name="_AlertBanner" model="Model.Notice" />
+        }
+
+        <div class="lms-card p-4 p-md-5">
+            <div class="mb-4">
+                <span class="badge rounded-pill text-bg-primary mb-2">Catalog Management</span>
+                <h1 class="h3 fw-bold mb-1">Add New Book</h1>
+                <p class="small text-muted-accessible mb-0">
+                    Initial available copies automatically match total copies.
+                </p>
+            </div>
+
+            <form asp-controller="Books" asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
+                <partial name="_BookFormFields" model="Model" />
+
+                <div class="d-flex flex-wrap gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary px-4">Add Book</button>
+                    <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

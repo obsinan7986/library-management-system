@@ -1,0 +1,82 @@
+@model BorrowTableViewModel
+
+<section class="lms-card overflow-hidden">
+    @if (!string.IsNullOrWhiteSpace(Model.Title))
+    {
+        <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h5 fw-bold mb-1">@Model.Title</h2>
+                @if (!string.IsNullOrWhiteSpace(Model.Subtitle))
+                {
+                    <p class="small text-muted-accessible mb-0">@Model.Subtitle</p>
+                }
+            </div>
+            <span class="badge rounded-pill text-bg-secondary">@Model.Records.Count records</span>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Reference</th>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    @if (Model.ShowBorrowerColumn)
+                    {
+                        <th scope="col" class="lms-col-wide">Borrower</th>
+                    }
+                    <th scope="col">Requested</th>
+                    <th scope="col">Due Date</th>
+                    <th scope="col">Status</th>
+                    @if (Model.ShowActionButtons)
+                    {
+                        <th scope="col" class="text-end">Actions</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Records.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted-accessible">
+                            No borrowing records match this view.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var record in Model.Records)
+                    {
+                        <tr>
+                            <td class="fw-semibold"><code>@record.Id</code></td>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@record.BookId" class="fw-semibold text-decoration-none">
+                                    @record.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@record.BookAuthor</div>
+                            </td>
+                            @if (Model.ShowBorrowerColumn)
+                            {
+                                <td>
+                                    <div class="fw-medium">@record.BorrowerName</div>
+                                    <div class="small text-muted-accessible">@record.BorrowerRole</div>
+                                </td>
+                            }
+                            <td>@record.RequestedDate.ToString("MMM dd, yyyy")</td>
+                            <td>@(record.DueDate?.ToString("MMM dd, yyyy") ?? "—")</td>
+                            <td>
+                                <partial name="_StatusBadge" model="record.Status" />
+                            </td>
+                            @if (Model.ShowActionButtons)
+                            {
+                                <td class="text-end">
+                                    <a asp-controller="Borrowings" asp-action="Pending" class="btn btn-sm btn-outline-primary">Review</a>
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

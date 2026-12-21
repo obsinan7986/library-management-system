@@ -1,0 +1,155 @@
+@using LibraryManagementSystem.Web.Helpers
+@model ActivityLogListViewModel
+@{
+    ViewData["Title"] = "Activity Log";
+    ViewData["PageHeader"] = "System Activity Log";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-dark mb-2">Admin Only · Event Audit</span>
+        <h1 class="h3 fw-bold mb-1">Activity &amp; Domain Event Log</h1>
+        <p class="small text-muted-accessible mb-0">
+            Audit trail written by domain event handlers and system actions.
+        </p>
+    </div>
+    <a asp-controller="Dashboard" asp-action="Admin" class="btn btn-outline-secondary">
+        Back to Admin Dashboard
+    </a>
+</div>
+
+<section class="mb-4" aria-label="In-process event bus telemetry">
+    <div class="row g-3">
+        <div class="col-12 col-md-4">
+            <partial name="_StatCard" model='new StatCardViewModel { Title = "Total Log Entries", Value = Model.TotalCount.ToString(), Subtitle = "Persisted in MongoDB", Tone = "primary", IconName = "book" }' />
+        </div>
+        <div class="col-12 col-md-4">
+            <partial name="_StatCard" model='new StatCardViewModel { Title = "Session Events Published", Value = Model.SessionEventsPublished.ToString(), Subtitle = Model.LastPublishedEvent is null ? "No events yet this session" : $"Last: {Model.LastPublishedEvent.EventName}", Tone = "success", IconName = "check" }' />
+        </div>
+        <div class="col-12 col-md-4">
+            <partial name="_StatCard" model='new StatCardViewModel { Title = "Handler Failures (Isolated)", Value = Model.SessionHandlerFailures.ToString(), Subtitle = "Logged without rolling back main action", Tone = Model.SessionHandlerFailures > 0 ? "warning" : "info", IconName = "alert" }' />
+        </div>
+    </div>
+</section>
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <form asp-controller="ActivityLogs" asp-action="Index" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-5">
+            <label for="logAction" class="form-label small fw-semibold">Action / Event</label>
+            <select id="logAction" name="action" class="form-select">
+                <option value="">All Actions</option>
+                @foreach (var act in Model.Actions)
+                {
+                    <option value="@act" selected="@(string.Equals(Model.SelectedAction, act, StringComparison.OrdinalIgnoreCase))">@act</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <label for="logEntityType" class="form-label small fw-semibold">Entity Type</label>
+            <select id="logEntityType" name="entityType" class="form-select">
+                <option value="">All Entities</option>
+                @foreach (var entity in Model.EntityTypes)
+                {
+                    <option value="@entity" selected="@(string.Equals(Model.SelectedEntityType, entity, StringComparison.OrdinalIgnoreCase))">@entity</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+            <a asp-controller="ActivityLogs" asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Audit Entries</h2>
+        <span class="badge rounded-pill text-bg-secondary">Page @Model.Page of @Model.TotalPages</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Timestamp (EAT)</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Entity</th>
+                    <th scope="col">Actor User ID</th>
+                    <th scope="col" class="lms-col-wide">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Logs.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            No activity log entries matched your filter.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var log in Model.Logs)
+                    {
+                        <tr>
+                            <td class="small text-nowrap">@TimeZoneHelper.FormatEastAfrica(log.TimestampUtc, "yyyy-MM-dd HH:mm:ss")</td>
+                            <td><span class="badge text-bg-primary">@log.Action</span></td>
+                            <td class="small">
+                                <span class="fw-semibold">@log.EntityType</span>
+                                @if (!string.IsNullOrWhiteSpace(log.EntityId))
+                                {
+                                    <div class="text-muted-accessible"><code>@log.EntityId</code></div>
+                                }
+                            </td>
+                            <td class="small"><code>@(log.ActorUserId ?? "system")</code></td>
+                            <td>@log.Details</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Activity log pagination">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                <a class="page-link"
+                   asp-controller="ActivityLogs"
+                   asp-action="Index"
+                   asp-route-action="@Model.SelectedAction"
+                   asp-route-entityType="@Model.SelectedEntityType"
+                   asp-route-page="@(Model.Page - 1)">
+                    Previous
+                </a>
+            </li>
+            @for (var p = 1; p <= Model.TotalPages; p++)
+            {
+                <li class="page-item @(p == Model.Page ? "active" : "")">
+                    <a class="page-link"
+                       asp-controller="ActivityLogs"
+                       asp-action="Index"
+                       asp-route-action="@Model.SelectedAction"
+                       asp-route-entityType="@Model.SelectedEntityType"
+                       asp-route-page="@p">
+                        @p
+                    </a>
+                </li>
+            }
+            <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                <a class="page-link"
+                   asp-controller="ActivityLogs"
+                   asp-action="Index"
+                   asp-route-action="@Model.SelectedAction"
+                   asp-route-entityType="@Model.SelectedEntityType"
+                   asp-route-page="@(Model.Page + 1)">
+                    Next
+                </a>
+            </li>
+        </ul>
+    </nav>
+}

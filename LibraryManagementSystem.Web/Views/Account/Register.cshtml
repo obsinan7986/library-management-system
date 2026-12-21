@@ -1,0 +1,91 @@
+@model RegisterViewModel
+@{
+    ViewData["Title"] = "Student Registration";
+    ViewData["PageHeader"] = "Student Registration";
+}
+
+<div class="row justify-content-center py-3">
+    <div class="col-12 col-md-9 col-lg-6">
+        @if (Model.PreviewNotice is not null)
+        {
+            <partial name="_AlertBanner" model="Model.PreviewNotice" />
+        }
+
+        <div class="lms-card p-4 p-md-5">
+            <div class="mb-4">
+                <span class="badge rounded-pill text-bg-primary mb-2">Role: Student</span>
+                <h1 class="h3 fw-bold mb-1">Create Student Account</h1>
+                <p class="small text-muted-accessible mb-0">
+                    Self-registration creates a Student account. Librarian accounts are created by an Administrator.
+                </p>
+            </div>
+
+            <form asp-controller="Account" asp-action="Register" method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label asp-for="FullName" class="form-label fw-medium"></label>
+                        <input asp-for="FullName"
+                               class="form-control"
+                               autocomplete="name"
+                               placeholder="Maya Patel" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12 col-sm-7">
+                        <label asp-for="Email" class="form-label fw-medium"></label>
+                        <input asp-for="Email"
+                               class="form-control"
+                               autocomplete="email"
+                               placeholder="maya.patel@campus.edu" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12 col-sm-5">
+                        <label asp-for="Department" class="form-label fw-medium"></label>
+                        <input asp-for="Department"
+                               class="form-control"
+                               placeholder="Computer Science" />
+                        <span asp-validation-for="Department" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Password" class="form-label fw-medium"></label>
+                        <input asp-for="Password"
+                               class="form-control"
+                               autocomplete="new-password"
+                               placeholder="At least 8 characters" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="ConfirmPassword" class="form-label fw-medium"></label>
+                        <input asp-for="ConfirmPassword"
+                               class="form-control"
+                               autocomplete="new-password"
+                               placeholder="Repeat password" />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold mt-4">
+                    Create Student Account
+                </button>
+            </form>
+
+            <hr class="my-4" />
+
+            <div class="text-center small">
+                <span class="text-muted-accessible">Already registered?</span>
+                <a asp-controller="Account" asp-action="Login" class="fw-semibold text-decoration-none ms-1">
+                    Sign in here
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

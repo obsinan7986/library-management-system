@@ -1,0 +1,60 @@
+@model BookFormViewModel
+
+<div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+
+<div class="row g-3">
+    <div class="col-12 col-md-8">
+        <label asp-for="Title" class="form-label fw-medium"></label>
+        <input asp-for="Title" class="form-control" placeholder="Designing Data-Intensive Applications" />
+        <span asp-validation-for="Title" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <label asp-for="PublicationYear" class="form-label fw-medium"></label>
+        <input asp-for="PublicationYear" type="number" class="form-control" />
+        <span asp-validation-for="PublicationYear" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-6">
+        <label asp-for="Author" class="form-label fw-medium"></label>
+        <input asp-for="Author" class="form-control" placeholder="Martin Kleppmann" />
+        <span asp-validation-for="Author" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-6">
+        <label asp-for="Isbn" class="form-label fw-medium"></label>
+        <input asp-for="Isbn" class="form-control" placeholder="978-1449373320" />
+        <span asp-validation-for="Isbn" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-5">
+        <label asp-for="Category" class="form-label fw-medium"></label>
+        <input asp-for="Category" class="form-control" placeholder="Distributed Systems" />
+        <span asp-validation-for="Category" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <label asp-for="ShelfLocation" class="form-label fw-medium"></label>
+        <input asp-for="ShelfLocation" class="form-control" placeholder="Floor 2 · Aisle B4" />
+        <span asp-validation-for="ShelfLocation" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12 col-md-3">
+        <label asp-for="TotalCopies" class="form-label fw-medium"></label>
+        <input asp-for="TotalCopies" type="number" min="0" class="form-control" />
+        <span asp-validation-for="TotalCopies" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12">
+        <label asp-for="Description" class="form-label fw-medium"></label>
+        <textarea asp-for="Description" rows="4" class="form-control" placeholder="Concise overview of the book's scope and topics..."></textarea>
+        <span asp-validation-for="Description" class="text-danger small"></span>
+    </div>
+
+    <div class="col-12">
+        <label asp-for="CoverImage" class="form-label fw-medium"></label>
+        <input asp-for="CoverImage" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="form-control" />
+        <div class="form-text">Optional. JPG or PNG only, maximum 2 MB. Leave blank to keep the current or default cover.</div>
+        <span asp-validation-for="CoverImage" class="text-danger small d-block"></span>
+    </div>
+</div>

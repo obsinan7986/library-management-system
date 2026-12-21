@@ -1,0 +1,27 @@
+@model AlertBannerViewModel
+@{
+    var (alertClass, iconKind) = Model.Tone switch
+    {
+        "success" => ("alert-success", "approved"),
+        "warning" => ("alert-warning", "pending"),
+        "danger" => ("alert-danger", "overdue"),
+        _ => ("alert-info", "due-soon")
+    };
+}
+
+<div class="alert @alertClass @(Model.Dismissible ? "alert-dismissible fade show" : "") border shadow-sm mb-4 d-flex align-items-start gap-2" role="alert">
+    <span class="mt-1 flex-shrink-0">
+        <partial name="_StatusIcon" model="iconKind" />
+    </span>
+    <div class="flex-grow-1 min-w-0">
+        @if (!string.IsNullOrWhiteSpace(Model.Title))
+        {
+            <strong class="d-block mb-1">@Model.Title</strong>
+        }
+        <span>@Model.Message</span>
+    </div>
+    @if (Model.Dismissible)
+    {
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss alert"></button>
+    }
+</div>

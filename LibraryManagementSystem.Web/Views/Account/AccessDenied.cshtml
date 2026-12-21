@@ -1,0 +1,38 @@
+@using LibraryManagementSystem.Web.Models
+@{
+    ViewData["Title"] = "Access Denied";
+    ViewData["PageHeader"] = "Access Denied";
+}
+
+<div class="row justify-content-center py-4">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="lms-card p-4 p-md-5 text-center">
+            <div class="mb-3">
+                <span class="lms-status-badge lms-status-overdue fs-6">
+                    <partial name="_StatusIcon" model='"overdue"' />
+                    <span>403 · Access Denied</span>
+                </span>
+            </div>
+            <h1 class="h2 fw-bold mb-3">You do not have permission to view this page</h1>
+            <p class="text-muted-accessible mb-4">
+                Your current account role does not allow access to this area. If you believe this is a mistake,
+                contact a library administrator.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                @if (User.IsInRole(nameof(UserRole.Admin)))
+                {
+                    <a asp-controller="Dashboard" asp-action="Admin" class="btn btn-primary">Go to Admin Dashboard</a>
+                }
+                else if (User.IsInRole(nameof(UserRole.Librarian)))
+                {
+                    <a asp-controller="Dashboard" asp-action="Librarian" class="btn btn-primary">Go to Librarian Dashboard</a>
+                }
+                else if (User.IsInRole(nameof(UserRole.Student)))
+                {
+                    <a asp-controller="Dashboard" asp-action="Student" class="btn btn-primary">Go to Student Dashboard</a>
+                }
+                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary">Return to Home</a>
+            </div>
+        </div>
+    </div>
+</div>

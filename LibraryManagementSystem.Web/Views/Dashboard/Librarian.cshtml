@@ -1,0 +1,115 @@
+@model LibrarianDashboardViewModel
+@{
+    ViewData["Title"] = "Librarian Dashboard";
+    ViewData["PageHeader"] = "Librarian Dashboard";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-success mb-2">Role: Librarian</span>
+        <h1 class="h3 fw-bold mb-1">Circulation &amp; Inventory Desk</h1>
+        <p class="small text-muted-accessible mb-0">Live view of pending requests, active loans, overdue items, and today's returns (EAT).</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Borrowings" asp-action="Pending" class="btn btn-primary">
+            Pending Requests
+        </a>
+        <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-outline-primary">
+            Active Loans &amp; Returns
+        </a>
+        <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-secondary">
+            Fines
+        </a>
+        <a asp-controller="Reports" asp-action="Index" class="btn btn-outline-secondary">
+            Reports
+        </a>
+    </div>
+</div>
+
+<partial name="_AlertBanner" model="Model.Notice" />
+
+<section class="mb-4" aria-label="Librarian desk metrics">
+    <div class="row g-3">
+        @foreach (var stat in Model.Stats)
+        {
+            <div class="col-12 col-sm-6 col-xl-3">
+                <partial name="_StatCard" model="stat" />
+            </div>
+        }
+    </div>
+</section>
+
+<div class="mb-4">
+    <partial name="_BorrowTable" model="Model.PendingApprovalsTable" />
+</div>
+
+<div class="mb-4">
+    <partial name="_BorrowTable" model="Model.CirculationWatchTable" />
+</div>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 fw-bold mb-1">Today's Returns (@Model.TodayEatLabel)</h2>
+            <p class="small text-muted-accessible mb-0">Books returned on today's East Africa Time calendar date</p>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.TodaysReturns.Count returned today</span>
+    </div>
+    @if (Model.TodaysReturns.Count == 0)
+    {
+        <div class="p-4 text-center text-muted-accessible">
+            No returns have been recorded yet today (@Model.TodayEatLabel).
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table lms-table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Book</th>
+                        <th scope="col">Borrower</th>
+                        <th scope="col">Due Date (EAT)</th>
+                        <th scope="col">Returned At (EAT)</th>
+                        <th scope="col">Return Timing</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.TodaysReturns)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor</div>
+                            </td>
+                            <td>
+                                <div class="fw-medium">@item.BorrowerName</div>
+                                <div class="small text-muted-accessible">@item.BorrowerEmail</div>
+                            </td>
+                            <td>@item.DueDateEat</td>
+                            <td>@item.ReturnDateEat</td>
+                            <td>
+                                @if (item.DaysLate > 0)
+                                {
+                                    <span class="lms-status-badge lms-status-overdue">
+                                        <partial name="_StatusIcon" model='"overdue"' />
+                                        <span>@item.DaysLate day(s) late</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-badge lms-status-returned">
+                                        <partial name="_StatusIcon" model='"returned"' />
+                                        <span>On Time</span>
+                                    </span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

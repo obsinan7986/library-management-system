@@ -1,0 +1,151 @@
+@using LibraryManagementSystem.Web.Models
+@model AdminUserListViewModel
+@{
+    ViewData["Title"] = "Manage Users";
+    ViewData["PageHeader"] = "User Management";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-dark mb-2">Admin Only</span>
+        <h1 class="h3 fw-bold mb-1">Library Users</h1>
+        <p class="small text-muted-accessible mb-0">
+            Search users, create Librarian accounts, and activate or deactivate access.
+        </p>
+    </div>
+    <a asp-controller="Users" asp-action="CreateLibrarian" class="btn btn-primary">
+        + Create Librarian
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <form asp-controller="Users" asp-action="Index" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-5">
+            <label for="userQuery" class="form-label small fw-semibold">Search Users</label>
+            <input id="userQuery"
+                   name="query"
+                   type="search"
+                   class="form-control"
+                   placeholder="Name, email, or department..."
+                   value="@Model.Query" />
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-3">
+            <label for="userRole" class="form-label small fw-semibold">Role</label>
+            <select id="userRole" name="role" class="form-select">
+                <option value="">All Roles</option>
+                @foreach (var roleValue in Enum.GetValues<UserRole>())
+                {
+                    <option value="@roleValue" selected="@(Model.SelectedRole == roleValue)">@roleValue</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-2">
+            <label for="userStatus" class="form-label small fw-semibold">Status</label>
+            <select id="userStatus" name="isActive" class="form-select">
+                <option value="">Any</option>
+                <option value="true" selected="@(Model.SelectedActiveState == true)">Active</option>
+                <option value="false" selected="@(Model.SelectedActiveState == false)">Deactivated</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+            <a asp-controller="Users" asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Accounts</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Users.Count users</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Name</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Department</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Users.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            No user accounts matched your search criteria.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var user in Model.Users)
+                    {
+                        var isSelf = string.Equals(user.Id, Model.CurrentAdminId, StringComparison.Ordinal);
+                        <tr>
+                            <td class="fw-semibold">
+                                @user.FullName
+                                @if (isSelf)
+                                {
+                                    <span class="badge text-bg-secondary ms-1">You</span>
+                                }
+                            </td>
+                            <td>@user.Email</td>
+                            <td><span class="badge text-bg-primary">@user.Role</span></td>
+                            <td>@user.Department</td>
+                            <td>
+                                <span class="lms-status-badge @(user.IsActive ? "lms-status-approved" : "lms-status-overdue")">
+                                    <partial name="_StatusIcon" model='@(user.IsActive ? "active" : "deactivated")' />
+                                    <span>@(user.IsActive ? "Active" : "Deactivated")</span>
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                @if (isSelf)
+                                {
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled>
+                                        Self-Protection Enabled
+                                    </button>
+                                }
+                                else
+                                {
+                                    <form asp-controller="Users" asp-action="ToggleStatus" method="post" class="d-inline"
+                                          onsubmit="@(user.IsActive ? "return confirm('Deactivate this user account? They will immediately lose access.');" : null)">
+                                        <input type="hidden" name="id" value="@user.Id" />
+                                        <input type="hidden" name="activate" value="@(!user.IsActive ? "true" : "false")" />
+                                        <input type="hidden" name="query" value="@Model.Query" />
+                                        <input type="hidden" name="role" value="@Model.SelectedRole" />
+                                        <input type="hidden" name="isActive" value="@Model.SelectedActiveState" />
+                                        @if (user.IsActive)
+                                        {
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                Deactivate
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="submit" class="btn btn-outline-success btn-sm">
+                                                Activate
+                                            </button>
+                                        }
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -1,0 +1,131 @@
+@using LibraryManagementSystem.Web.Models
+@model BookCardViewModel
+@{
+    var showSummary = ViewData["ShowSummary"] as bool? == true;
+    var eagerLoadCover = ViewData["EagerLoadCover"] as bool? == true;
+    var badgeRightText = ViewData["ShowShelfOnCover"] as bool? == true && !string.IsNullOrWhiteSpace(Model.ShelfLocation)
+        ? Model.ShelfLocation
+        : (Model.PublishedYear > 0 ? Model.PublishedYear.ToString() : null);
+    var showBorrowButton = Model.CanBorrowDirectly && Model.IsRealDatabaseRecord;
+    var showFulfillButton = Model.ActiveReservationStatus == ReservationStatus.Ready && !string.IsNullOrWhiteSpace(Model.ActiveReservationId) && Model.IsRealDatabaseRecord;
+    var showReserveButton = !showFulfillButton && Model.CanReserveDirectly && Model.IsRealDatabaseRecord;
+    var hasSecondaryAction = showFulfillButton || showReserveButton || showBorrowButton;
+}
+
+<article class="lms-home-book-card h-100 d-flex flex-column">
+    <div class="lms-home-cover-wrap">
+        <img src="@Model.CoverImagePath"
+             data-fallback-src="@Model.FallbackCoverPath"
+             alt="Book cover for @Model.Title by @Model.Author"
+             class="lms-home-cover-img"
+             loading="@(eagerLoadCover ? "eager" : "lazy")"
+             decoding="async" />
+    </div>
+
+    <div class="p-3 d-flex flex-column flex-grow-1 min-w-0">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 min-w-0">
+            <span class="lms-home-category-badge">@Model.Category</span>
+            @if (!string.IsNullOrWhiteSpace(badgeRightText))
+            {
+                <span class="lms-home-meta-chip">@badgeRightText</span>
+            }
+        </div>
+
+        <h3 class="h6 fw-bold mb-1 lms-home-book-title">@Model.Title</h3>
+        <p class="small text-muted-accessible mb-2 lms-home-book-author">by <strong class="text-body">@Model.Author</strong></p>
+
+        @if (showSummary && !string.IsNullOrWhiteSpace(Model.Summary))
+        {
+            <p class="small text-muted-accessible mb-3 lms-home-book-summary">
+                @(Model.Summary.Length > 85 ? Model.Summary[..82] + "..." : Model.Summary)
+            </p>
+        }
+
+        <div class="mt-auto pt-2 border-top mb-3">
+            @if (Model.IsAvailable)
+            {
+                <span class="lms-status-badge lms-status-approved">
+                    <partial name="_StatusIcon" model='"available"' />
+                    <span>@Model.AvailableCopies of @Model.TotalCopies available</span>
+                </span>
+            }
+            else
+            {
+                <span class="lms-status-badge lms-status-overdue">
+                    <partial name="_StatusIcon" model='"overdue"' />
+                    <span>Unavailable (0/@Model.TotalCopies)</span>
+                </span>
+                @if (Model.WaitingCount > 0 || Model.HeldCopies > 0)
+                {
+                    <div class="small text-muted-accessible mt-1">
+                        @if (Model.HeldCopies > 0)
+                        {
+                            <span>@Model.HeldCopies held</span>
+                        }
+                        @if (Model.HeldCopies > 0 && Model.WaitingCount > 0)
+                        {
+                            <span> &middot; </span>
+                        }
+                        @if (Model.WaitingCount > 0)
+                        {
+                            <span>@Model.WaitingCount waiting</span>
+                        }
+                    </div>
+                }
+            }
+
+            @if (!hasSecondaryAction && !string.IsNullOrWhiteSpace(Model.BorrowRestrictionReason) && Model.IsAvailable)
+            {
+                <div class="small text-muted-accessible mt-2 lms-home-eligibility-note">
+                    @Model.BorrowRestrictionReason
+                </div>
+            }
+            else if (Model.ActiveReservationStatus == ReservationStatus.Waiting)
+            {
+                <div class="small text-muted-accessible mt-2 lms-home-eligibility-note">
+                    Reserved in queue
+                </div>
+            }
+        </div>
+
+        <div class="book-card-actions @(hasSecondaryAction ? "" : "book-card-actions-single")">
+            @if (Model.IsRealDatabaseRecord)
+            {
+                <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-primary">
+                    View Details
+                </a>
+            }
+            else
+            {
+                <a asp-controller="Books" asp-action="Index" asp-route-query="@Model.Title" class="btn btn-outline-primary">
+                    Find in Catalog
+                </a>
+            }
+
+            @if (showFulfillButton)
+            {
+                <form asp-controller="Reservations" asp-action="Fulfill" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.ActiveReservationId" />
+                    <button type="submit" class="btn btn-success">Borrow Reserved</button>
+                </form>
+            }
+            else if (showReserveButton)
+            {
+                <form asp-controller="Reservations" asp-action="Create" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="bookId" value="@Model.Id" />
+                    <button type="submit" class="btn btn-primary">Reserve</button>
+                </form>
+            }
+            else if (showBorrowButton)
+            {
+                <form asp-controller="Borrowings" asp-action="Request" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="bookId" value="@Model.Id" />
+                    <button type="submit" class="btn btn-primary">Borrow</button>
+                </form>
+            }
+        </div>
+    </div>
+</article>

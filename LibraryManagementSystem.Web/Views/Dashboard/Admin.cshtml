@@ -1,0 +1,252 @@
+@model AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Admin Dashboard";
+    ViewData["PageHeader"] = "Admin Dashboard";
+    var hasMonthlyData = Model.MonthlyBorrowingCounts.Any(c => c > 0);
+    var hasTopBooks = Model.MostBorrowedBooks.Count > 0;
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-dark mb-2">Role: Admin</span>
+        <h1 class="h3 fw-bold mb-1">System Administration &amp; Analytics</h1>
+        <p class="small text-muted-accessible mb-0">Live library totals, monthly borrowing trends, top titles, and recent circulation activity.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Reports" asp-action="Index" class="btn btn-outline-primary">
+            Reports &amp; Exports
+        </a>
+        <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary">
+            Borrowing History
+        </a>
+        <a asp-controller="ActivityLogs" asp-action="Index" class="btn btn-outline-secondary">
+            Activity Log
+        </a>
+        <a asp-controller="Users" asp-action="Index" class="btn btn-outline-primary">
+            Manage Users
+        </a>
+        <a asp-controller="Users" asp-action="CreateLibrarian" class="btn btn-primary">
+            + Create Librarian
+        </a>
+    </div>
+</div>
+
+<partial name="_AlertBanner" model="Model.Notice" />
+
+<section class="mb-4" aria-label="Admin system metrics">
+    <div class="row g-3">
+        @foreach (var stat in Model.Stats)
+        {
+            <div class="col-12 col-sm-6 col-xl-3">
+                <partial name="_StatCard" model="stat" />
+            </div>
+        }
+    </div>
+</section>
+
+<section class="row g-4 mb-4" aria-label="Borrowing charts">
+    <div class="col-12 col-xl-7">
+        <div class="lms-card p-3 p-md-4 h-100">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Monthly Borrowing Trend</h2>
+                    <p class="small text-muted-accessible mb-0">Approved and returned loans over the last 6 months (EAT)</p>
+                </div>
+                <span class="badge rounded-pill text-bg-primary">Chart.js</span>
+            </div>
+            @if (!hasMonthlyData)
+            {
+                <div class="py-5 text-center text-muted-accessible">
+                    No approved or returned loans recorded in the last 6 months yet.
+                </div>
+            }
+            else
+            {
+                <div class="lms-chart-box">
+                    <canvas id="monthlyBorrowingChart" aria-label="Monthly borrowing bar chart" role="img"></canvas>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <div class="lms-card p-3 p-md-4 h-100">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Most Borrowed Books</h2>
+                    <p class="small text-muted-accessible mb-0">Top @Model.MostBorrowedBooks.Count titles by completed or active loans</p>
+                </div>
+                <span class="badge rounded-pill text-bg-secondary">Top 5</span>
+            </div>
+            @if (!hasTopBooks)
+            {
+                <div class="py-5 text-center text-muted-accessible">
+                    No borrowing statistics available yet.
+                </div>
+            }
+            else
+            {
+                <div class="lms-chart-box">
+                    <canvas id="topBooksChart" aria-label="Most borrowed books chart" role="img"></canvas>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 fw-bold mb-1">User Directory</h2>
+            <p class="small text-muted-accessible mb-0">Most recently registered Student, Librarian, and Admin accounts</p>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Users.Count shown</span>
+    </div>
+    @if (Model.Users.Count == 0)
+    {
+        <div class="p-4 text-center text-muted-accessible">
+            No user accounts found.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table lms-table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Department</th>
+                        <th scope="col">Account Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Model.Users)
+                    {
+                        var isWarningState = user.AccountState.Contains("Overdue", StringComparison.OrdinalIgnoreCase)
+                            || user.AccountState.Contains("Deactivated", StringComparison.OrdinalIgnoreCase);
+                        <tr>
+                            <td class="fw-semibold">@user.Name</td>
+                            <td>@user.Email</td>
+                            <td><span class="badge text-bg-primary">@user.Role</span></td>
+                            <td>@user.Department</td>
+                            <td>
+                                <span class="lms-status-badge @(isWarningState ? "lms-status-overdue" : "lms-status-approved")">
+                                    <partial name="_StatusIcon" model='@(isWarningState ? "overdue" : "active")' />
+                                    <span>@user.AccountState</span>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<partial name="_BorrowTable" model="Model.AuditEventsTable" />
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            if (typeof Chart === 'undefined') {
+                return;
+            }
+
+            const style = getComputedStyle(document.documentElement);
+            const textMuted = style.getPropertyValue('--lms-text-muted').trim() || '#6b7280';
+            const borderColor = style.getPropertyValue('--lms-border').trim() || '#e5e7eb';
+
+            const monthlyCanvas = document.getElementById('monthlyBorrowingChart');
+            if (monthlyCanvas) {
+                const monthlyLabels = @Json.Serialize(Model.MonthlyBorrowingLabels);
+                const monthlyCounts = @Json.Serialize(Model.MonthlyBorrowingCounts);
+
+                new Chart(monthlyCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: monthlyLabels,
+                        datasets: [{
+                            label: 'Loans',
+                            data: monthlyCounts,
+                            backgroundColor: '#1E3A8A',
+                            borderColor: '#1E3A8A',
+                            borderWidth: 1,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            x: {
+                                ticks: { color: textMuted },
+                                grid: { display: false }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    color: textMuted,
+                                    precision: 0
+                                },
+                                grid: { color: borderColor }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const topBooksCanvas = document.getElementById('topBooksChart');
+            if (topBooksCanvas) {
+                const topTitles = @Json.Serialize(Model.MostBorrowedBooks.Select(b => b.Title.Length > 26 ? b.Title[..23] + "..." : b.Title));
+                const topCounts = @Json.Serialize(Model.MostBorrowedBooks.Select(b => b.BorrowCount));
+
+                new Chart(topBooksCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: topTitles,
+                        datasets: [{
+                            label: 'Borrows',
+                            data: topCounts,
+                            backgroundColor: [
+                                '#1E3A8A',
+                                '#2563EB',
+                                '#334155',
+                                '#475569',
+                                '#64748B'
+                            ],
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                ticks: {
+                                    color: textMuted,
+                                    precision: 0
+                                },
+                                grid: { color: borderColor }
+                            },
+                            y: {
+                                ticks: { color: textMuted },
+                                grid: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+        })();
+    </script>
+}

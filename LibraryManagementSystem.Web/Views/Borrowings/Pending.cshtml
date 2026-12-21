@@ -1,0 +1,118 @@
+@model PendingRequestsViewModel
+@{
+    ViewData["Title"] = "Pending Requests";
+    ViewData["PageHeader"] = "Pending Borrow Requests";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-success mb-2">Circulation Desk · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">Pending Borrow Requests</h1>
+        <p class="small text-muted-accessible mb-0">
+            Approving sets a 14-day due date and atomically decrements available copies.
+        </p>
+    </div>
+    <a asp-controller="Dashboard" asp-action="Librarian" class="btn btn-outline-secondary">
+        Back to Dashboard
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Approval Queue</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count pending</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Copies</th>
+                    <th scope="col">Requested (EAT)</th>
+                    <th scope="col" class="text-end">Decision</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center py-4 text-muted-accessible">
+                            All caught up! There are no pending borrow requests right now.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@item.BookAuthor · <code>@item.BookIsbn</code></div>
+                            </td>
+                            <td>
+                                @if (item.UsesHeldCopy)
+                                {
+                                    <span class="lms-status-badge lms-status-approved">
+                                        <partial name="_StatusIcon" model='"available"' />
+                                        <span>Reserved copy held</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-badge @(item.BookAvailableCopies > 0 ? "lms-status-approved" : "lms-status-overdue")">
+                                        <partial name="_StatusIcon" model='@(item.BookAvailableCopies > 0 ? "available" : "overdue")' />
+                                        <span>@item.BookAvailableCopies / @item.BookTotalCopies available</span>
+                                    </span>
+                                }
+                            </td>
+                            <td class="small text-nowrap">@item.RequestedAtEat</td>
+                            <td class="text-end" style="min-width: 240px;">
+                                <div class="d-flex flex-column flex-sm-row justify-content-end align-items-sm-center gap-2">
+                                    <form asp-controller="Borrowings" asp-action="Approve" method="post" class="d-inline">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <button type="submit"
+                                                class="btn btn-success btn-sm"
+                                                disabled="@(item.BookAvailableCopies <= 0 && !item.UsesHeldCopy)">
+                                            Approve
+                                        </button>
+                                    </form>
+
+                                    <form asp-controller="Borrowings" asp-action="Reject" method="post" class="d-flex flex-wrap flex-sm-nowrap gap-1 min-w-0"
+                                          onsubmit="return confirm('Reject this borrow request with the entered reason?');">
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <label for="reject-reason-@item.Id" class="visually-hidden">Rejection reason</label>
+                                        <input id="reject-reason-@item.Id"
+                                               name="reason"
+                                               type="text"
+                                               required
+                                               maxlength="200"
+                                               class="form-control form-control-sm"
+                                               style="min-width: 140px;"
+                                               placeholder="Reason to reject..." />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">
+                                            Reject
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

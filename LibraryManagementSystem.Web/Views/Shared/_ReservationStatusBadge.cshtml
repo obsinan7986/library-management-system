@@ -1,0 +1,18 @@
+@using LibraryManagementSystem.Web.Models
+@model ReservationStatus
+@{
+    var (cssClass, iconKind) = Model switch
+    {
+        ReservationStatus.Waiting => ("lms-status-pending", "pending"),
+        ReservationStatus.Ready => ("lms-status-approved", "available"),
+        ReservationStatus.Fulfilled => ("lms-status-returned", "approved"),
+        ReservationStatus.Cancelled => ("lms-status-cancelled", "cancelled"),
+        ReservationStatus.Expired => ("lms-status-overdue", "overdue"),
+        _ => ("lms-status-pending", "pending")
+    };
+}
+
+<span class="lms-status-badge @cssClass">
+    <partial name="_StatusIcon" model="iconKind" />
+    <span>@Model.ToString()</span>
+</span>

@@ -1,0 +1,436 @@
+@using LibraryManagementSystem.Web.Services
+@model BookDetailsViewModel
+@{
+    ViewData["Title"] = Model.Book.Title;
+    ViewData["PageHeader"] = "Book Details";
+    var coverPath = string.IsNullOrWhiteSpace(Model.Book.CoverImagePath)
+        ? ICoverImageService.DefaultCoverPath
+        : Model.Book.CoverImagePath;
+}
+
+<nav aria-label="Breadcrumb" class="mb-3">
+    <ol class="breadcrumb small mb-0 flex-wrap">
+        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Home</a></li>
+        <li class="breadcrumb-item"><a asp-controller="Books" asp-action="Index">Book Catalog</a></li>
+        <li class="breadcrumb-item active text-break" aria-current="page">@Model.Book.Title</li>
+    </ol>
+</nav>
+
+@if (Model.PreviewNotice is not null)
+{
+    <partial name="_AlertBanner" model="Model.PreviewNotice" />
+}
+
+<section class="lms-card p-4 p-md-5 mb-4">
+    <div class="row g-4 align-items-start">
+        <div class="col-12 col-md-4 col-lg-3">
+            <div class="lms-home-cover-wrap rounded-4 shadow-sm" style="height: 320px;">
+                <img src="@coverPath"
+                     data-fallback-src="@ICoverImageService.DefaultCoverPath"
+                     alt="Cover image for @Model.Book.Title by @Model.Book.Author"
+                     class="lms-home-cover-img" />
+            </div>
+        </div>
+
+        <div class="col-12 col-md-8 col-lg-9 min-w-0">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge text-bg-primary">@Model.Book.Category</span>
+                    @if (Model.Book.IsArchived)
+                    {
+                        <span class="badge text-bg-secondary">Archived</span>
+                    }
+                </div>
+
+                @if (Model.Book.IsAvailable)
+                {
+                    <span class="lms-status-badge lms-status-approved">
+                        <partial name="_StatusIcon" model='"available"' />
+                        <span>@Model.Book.AvailableCopies of @Model.Book.TotalCopies available</span>
+                    </span>
+                }
+                else
+                {
+                    <span class="lms-status-badge lms-status-overdue">
+                        <partial name="_StatusIcon" model='"overdue"' />
+                        <span>All @Model.Book.TotalCopies checked out</span>
+                    </span>
+                }
+            </div>
+
+            <h1 class="h2 fw-bold mb-2 lms-home-book-title">@Model.Book.Title</h1>
+            <p class="text-muted-accessible mb-3">by <strong class="text-body">@Model.Book.Author</strong></p>
+            <p class="mb-4 lms-home-book-summary">@Model.Book.Summary</p>
+
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-sm-3">
+                    <div class="p-3 rounded-3 border">
+                        <div class="small text-muted-accessible">ISBN</div>
+                        <div class="fw-semibold small">@Model.Book.Isbn</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="p-3 rounded-3 border">
+                        <div class="small text-muted-accessible">Published</div>
+                        <div class="fw-semibold">@Model.Book.PublishedYear</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="p-3 rounded-3 border">
+                        <div class="small text-muted-accessible">Shelf</div>
+                        <div class="fw-semibold small">@Model.Book.ShelfLocation</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="p-3 rounded-3 border">
+                        <div class="small text-muted-accessible">Copies</div>
+                        <div class="fw-semibold">@Model.Book.AvailableCopies / @Model.Book.TotalCopies</div>
+                        @if (Model.Book.HeldCopies > 0 || Model.WaitingQueueCount > 0)
+                        {
+                            <div class="small text-muted-accessible">
+                                @if (Model.Book.HeldCopies > 0)
+                                {
+                                    <span>@Model.Book.HeldCopies held</span>
+                                }
+                                @if (Model.Book.HeldCopies > 0 && Model.WaitingQueueCount > 0)
+                                {
+                                    <span> &middot; </span>
+                                }
+                                @if (Model.WaitingQueueCount > 0)
+                                {
+                                    <span>@Model.WaitingQueueCount waiting</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (User.IsInRole(nameof(LibraryManagementSystem.Web.Models.UserRole.Student))
+                 && Model.StudentReservationStatus == LibraryManagementSystem.Web.Models.ReservationStatus.Ready)
+            {
+                <div class="alert alert-success py-2 px-3 small mb-3" role="status">
+                    <strong>Reserved copy ready!</strong> A copy is held for you until <strong>@Model.StudentReservationExpiresAtEat</strong>.
+                </div>
+            }
+            else if (User.IsInRole(nameof(LibraryManagementSystem.Web.Models.UserRole.Student))
+                     && Model.StudentReservationStatus == LibraryManagementSystem.Web.Models.ReservationStatus.Waiting)
+            {
+                <div class="alert alert-info py-2 px-3 small mb-3" role="status">
+                    <strong>You are in the queue.</strong> Your current position is <strong>#@(Model.StudentQueuePosition ?? 1)</strong>.
+                </div>
+            }
+
+            <div class="d-flex flex-wrap gap-2">
+                @if (User.IsInRole(nameof(LibraryManagementSystem.Web.Models.UserRole.Student)) && !Model.Book.IsArchived)
+                {
+                    if (Model.StudentReservationStatus == LibraryManagementSystem.Web.Models.ReservationStatus.Ready && !string.IsNullOrWhiteSpace(Model.StudentReservationId))
+                    {
+                        <form asp-controller="Reservations" asp-action="Fulfill" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.StudentReservationId" />
+                            <input type="hidden" name="returnToBookId" value="@Model.Book.Id" />
+                            <button type="submit" class="btn btn-success">
+                                Borrow Reserved Copy
+                            </button>
+                        </form>
+                        <form asp-controller="Reservations" asp-action="Cancel" method="post" class="d-inline"
+                              onsubmit="return confirm('Cancel this Ready reservation? Your held copy will pass to the next student in queue.');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.StudentReservationId" />
+                            <input type="hidden" name="returnToBookId" value="@Model.Book.Id" />
+                            <button type="submit" class="btn btn-outline-danger">
+                                Cancel Reservation
+                            </button>
+                        </form>
+                    }
+                    else if (Model.StudentReservationStatus == LibraryManagementSystem.Web.Models.ReservationStatus.Waiting && !string.IsNullOrWhiteSpace(Model.StudentReservationId))
+                    {
+                        <a asp-controller="Reservations" asp-action="MyReservations" class="btn btn-outline-primary">
+                            View My Reservations
+                        </a>
+                        <form asp-controller="Reservations" asp-action="Cancel" method="post" class="d-inline"
+                              onsubmit="return confirm('Cancel your Waiting reservation for this book?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.StudentReservationId" />
+                            <input type="hidden" name="returnToBookId" value="@Model.Book.Id" />
+                            <button type="submit" class="btn btn-outline-danger">
+                                Cancel Reservation
+                            </button>
+                        </form>
+                    }
+                    else if (Model.Book.IsAvailable)
+                    {
+                        <form asp-controller="Borrowings" asp-action="Request" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="bookId" value="@Model.Book.Id" />
+                            <button type="submit" class="btn btn-primary">
+                                Borrow
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-controller="Reservations" asp-action="Create" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="bookId" value="@Model.Book.Id" />
+                            <button type="submit" class="btn btn-primary">
+                                Reserve
+                            </button>
+                        </form>
+                    }
+                }
+
+                @if (Model.CanManageBooks)
+                {
+                    <a asp-controller="Reservations" asp-action="Queue" asp-route-bookId="@Model.Book.Id" class="btn btn-outline-primary">
+                        Reservation Queue
+                        @if (Model.ActiveQueueCount > 0)
+                        {
+                            <span class="badge text-bg-warning ms-1">@Model.ActiveQueueCount</span>
+                        }
+                    </a>
+
+                    <a asp-controller="Books" asp-action="Edit" asp-route-id="@Model.Book.Id" class="btn btn-primary">
+                        Edit Book
+                    </a>
+
+                    @if (!Model.Book.IsArchived)
+                    {
+                        <form asp-controller="Books" asp-action="Archive" asp-route-id="@Model.Book.Id" method="post" class="d-inline"
+                              onsubmit="return confirm('Archive this book? History will be preserved, and it will be hidden from student catalog search.');">
+                            <button type="submit" class="btn btn-outline-danger">
+                                Archive Book
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-controller="Books" asp-action="Restore" asp-route-id="@Model.Book.Id" method="post" class="d-inline">
+                            <button type="submit" class="btn btn-outline-success">
+                                Restore Book
+                            </button>
+                        </form>
+                    }
+                }
+
+                <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">
+                    Back to Catalog
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="digital-resources" class="lms-card p-4 p-md-5 mb-4" aria-label="Digital resources">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-4 border-bottom">
+        <div>
+            <h2 class="h5 fw-bold mb-1">Digital Resources</h2>
+            <p class="small text-muted-accessible mb-0">
+                Downloadable study materials (PDF, PPT, PPTX up to 20 MB) and verified external links.
+            </p>
+        </div>
+        <span class="badge rounded-pill text-bg-primary">@Model.DigitalResources.Count resource(s)</span>
+    </div>
+
+    @if (Model.DigitalResources.Count == 0)
+    {
+        <div class="p-4 text-center border rounded-3 mb-4 text-muted-accessible">
+            <div class="fw-semibold mb-1">No digital resources uploaded yet</div>
+            <p class="small mb-0">
+                @(Model.CanManageBooks
+                    ? "Use the forms below to upload PDF/PPT/PPTX files to MongoDB GridFS or attach HTTP/HTTPS reference links."
+                    : "Digital slides, PDFs, or reference links attached by librarians will appear here.")
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="list-group mb-4">
+            @foreach (var res in Model.DigitalResources)
+            {
+                <div class="list-group-item p-3 p-md-4">
+                    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="badge text-bg-primary">@res.ExtensionLabel</span>
+                                <span class="fw-bold">@res.Title</span>
+                                @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File && res.RightsConfirmed)
+                                {
+                                    <span class="lms-status-badge lms-status-approved">
+                                        <partial name="_StatusIcon" model='"approved"' />
+                                        <span>Rights Confirmed</span>
+                                    </span>
+                                }
+                            </div>
+                            <div class="small text-muted-accessible">
+                                @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                                {
+                                    <span>File: <code>@res.SafeFileName</code> &middot; Size: @res.FormattedSize &middot; Added @res.CreatedAtEat EAT</span>
+                                }
+                                else
+                                {
+                                    <span>External URL &middot; Added @res.CreatedAtEat EAT</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                            @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                            {
+                                <a asp-controller="Books"
+                                   asp-action="DownloadResource"
+                                   asp-route-bookId="@Model.Book.Id"
+                                   asp-route-resourceId="@res.Id"
+                                   class="btn btn-primary btn-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
+                                        <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
+                                    </svg>
+                                    <span>Download</span>
+                                </a>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(res.Url))
+                            {
+                                <a href="@res.Url"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="btn btn-outline-primary btn-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5" />
+                                        <path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z" />
+                                    </svg>
+                                    <span>Open Link</span>
+                                </a>
+                            }
+
+                            @if (Model.CanManageBooks)
+                            {
+                                <form asp-controller="Books"
+                                      asp-action="RemoveResource"
+                                      method="post"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Remove this digital resource permanently?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="bookId" value="@Model.Book.Id" />
+                                    <input type="hidden" name="resourceId" value="@res.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+
+                    @if (Model.CanManageBooks && res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                    {
+                        <form asp-controller="Books"
+                              asp-action="ReplaceResourceFile"
+                              method="post"
+                              enctype="multipart/form-data"
+                              class="mt-3 pt-3 border-top"
+                              onsubmit="return confirm('Replace the existing file with this new version?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="bookId" value="@Model.Book.Id" />
+                            <input type="hidden" name="resourceId" value="@res.Id" />
+                            <div class="row g-2 align-items-center">
+                                <div class="col-12 col-md-5">
+                                    <label for="replace-file-@res.Id" class="visually-hidden">Replacement file for @res.Title</label>
+                                    <input id="replace-file-@res.Id"
+                                           name="resourceFile"
+                                           type="file"
+                                           required
+                                           accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                           class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-12 col-md-5">
+                                    <div class="form-check mb-0 small">
+                                        <input id="replace-rights-@res.Id"
+                                               name="rightsConfirmed"
+                                               value="true"
+                                               type="checkbox"
+                                               required
+                                               class="form-check-input" />
+                                        <label for="replace-rights-@res.Id" class="form-check-label">
+                                            Confirm library has rights to share replacement
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-2 d-grid">
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Replace</button>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (Model.CanManageBooks)
+    {
+        <div class="row g-4">
+            <div class="col-12 col-lg-6">
+                <div class="border rounded-3 p-3 p-md-4 h-100">
+                    <h3 class="h6 fw-bold mb-2">Upload Digital File</h3>
+                    <p class="small text-muted-accessible mb-3">
+                        Stored securely in MongoDB GridFS. PDF, PPT, or PPTX only (max 20 MB).
+                    </p>
+                    <form asp-controller="Books" asp-action="UploadResourceFile" method="post" enctype="multipart/form-data">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="bookId" value="@Model.Book.Id" />
+
+                        <div class="mb-3">
+                            <label for="uploadResourceTitle" class="form-label fw-medium small">Resource Title</label>
+                            <input id="uploadResourceTitle" name="title" type="text" required minlength="2" maxlength="150"
+                                   class="form-control" placeholder="Lecture Slides Chapter 1" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="uploadResourceFile" class="form-label fw-medium small">File (PDF, PPT, PPTX · max 20 MB)</label>
+                            <input id="uploadResourceFile" name="resourceFile" type="file" required
+                                   accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                   class="form-control" />
+                        </div>
+
+                        <div class="form-check mb-3 small">
+                            <input id="uploadRightsConfirmed" name="rightsConfirmed" value="true" type="checkbox" required class="form-check-input" />
+                            <label for="uploadRightsConfirmed" class="form-check-label">
+                                I confirm the library holds the legal right or license to share this file.
+                            </label>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100">Upload File</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <div class="border rounded-3 p-3 p-md-4 h-100">
+                    <h3 class="h6 fw-bold mb-2">Add Online Resource Link</h3>
+                    <p class="small text-muted-accessible mb-3">
+                        Attach an official course or publisher URL (`http://` or `https://` only).
+                    </p>
+                    <form asp-controller="Books" asp-action="AddResourceLink" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="bookId" value="@Model.Book.Id" />
+
+                        <div class="mb-3">
+                            <label for="linkResourceTitle" class="form-label fw-medium small">Link Title</label>
+                            <input id="linkResourceTitle" name="title" type="text" required minlength="2" maxlength="150"
+                                   class="form-control" placeholder="Official Companion Documentation" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="linkResourceUrl" class="form-label fw-medium small">URL (http or https)</label>
+                            <input id="linkResourceUrl" name="url" type="url" required maxlength="1000"
+                                   class="form-control" placeholder="https://example.edu/resources/guide" />
+                        </div>
+
+                        <button type="submit" class="btn btn-outline-primary w-100">Add Online Link</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+<partial name="_BorrowTable" model="Model.RecentBorrowings" />
