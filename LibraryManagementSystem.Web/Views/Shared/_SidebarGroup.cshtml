@@ -1,0 +1,96 @@
+@model SidebarGroupViewModel
+@{
+    var panelId = $"sidebarGroupPanel-{Model.Key}";
+    var buttonId = $"sidebarGroupBtn-{Model.Key}";
+    var expandedAttr = Model.IsExpanded ? "true" : "false";
+}
+
+<section class="lms-sidebar-group"
+         data-sidebar-group="@Model.Key"
+         data-contains-active="@(Model.ContainsActive ? "true" : "false")"
+         data-default-open="@(Model.DefaultExpanded ? "true" : "false")">
+    <button type="button"
+            id="@buttonId"
+            class="lms-sidebar-group-toggle"
+            aria-expanded="@expandedAttr"
+            aria-controls="@panelId"
+            data-sidebar-group-toggle>
+        <span class="lms-sidebar-group-title-wrap">
+            <span class="lms-sidebar-group-icon">
+                <partial name="_SidebarIcon" model="@((Model.IconName, 15))" />
+            </span>
+            <span class="lms-sidebar-group-label">@Model.Label</span>
+        </span>
+        <span class="lms-sidebar-group-meta">
+            <span class="lms-sidebar-group-badge lms-nav-badge lms-nav-badge-@Model.GroupBadgeTone @(Model.GroupBadgeCount > 0 ? "" : "d-none")"
+                  data-sidebar-group-badge
+                  aria-hidden="true">
+                @(Model.GroupBadgeCount > 99 ? "99+" : Model.GroupBadgeCount.ToString())
+            </span>
+            <span class="lms-sidebar-chevron">
+                <partial name="_SidebarIcon" model="@(("chevron-down", 15))" />
+            </span>
+        </span>
+    </button>
+
+    <div class="lms-sidebar-rail-divider" aria-hidden="true"></div>
+
+    <div id="@panelId"
+         class="lms-sidebar-group-panel"
+         role="region"
+         aria-labelledby="@buttonId"
+         data-open="@expandedAttr"
+         @(Model.IsExpanded ? null : "inert")>
+        <div class="lms-sidebar-group-inner">
+            <div class="lms-sidebar-group-items">
+                @foreach (var item in Model.Items)
+                {
+                    var itemClass = item.IsActive ? "lms-nav-link active" : "lms-nav-link";
+                    var currentAttr = item.IsActive ? "page" : null;
+                    var formattedCount = item.BadgeCount > 99 ? "99+" : item.BadgeCount.ToString();
+                    var badgeAria = string.IsNullOrWhiteSpace(item.BadgeAriaSuffix)
+                        ? item.BadgeCount.ToString()
+                        : $"{item.BadgeCount} {item.BadgeAriaSuffix}";
+
+                    if (!string.IsNullOrWhiteSpace(item.Href))
+                    {
+                        <a href="@item.Href"
+                           class="@itemClass"
+                           target="@(item.OpenInNewTab ? "_blank" : null)"
+                           rel="@(item.OpenInNewTab ? "noopener noreferrer" : null)"
+                           data-sidebar-tooltip="@item.Label"
+                           aria-current="@currentAttr">
+                            <span class="lms-nav-icon">
+                                <partial name="_SidebarIcon" model="@((item.IconName, 18))" />
+                            </span>
+                            <span class="lms-nav-label">@item.Label</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-controller="@item.Controller"
+                           asp-action="@item.Action"
+                           class="@itemClass"
+                           data-sidebar-tooltip="@item.Label"
+                           aria-current="@currentAttr">
+                            <span class="lms-nav-icon">
+                                <partial name="_SidebarIcon" model="@((item.IconName, 18))" />
+                            </span>
+                            <span class="lms-nav-label">@item.Label</span>
+                            @if (!string.IsNullOrWhiteSpace(item.BadgeKey))
+                            {
+                                <span class="lms-nav-badge lms-nav-badge-@item.BadgeTone @(item.BadgeCount > 0 ? "" : "d-none")"
+                                      data-sidebar-badge="@item.BadgeKey"
+                                      data-badge-tone="@item.BadgeTone"
+                                      data-badge-suffix="@item.BadgeAriaSuffix"
+                                      aria-label="@badgeAria">
+                                    @formattedCount
+                                </span>
+                            }
+                        </a>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</section>

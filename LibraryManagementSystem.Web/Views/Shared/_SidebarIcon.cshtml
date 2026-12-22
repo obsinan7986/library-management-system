@@ -1,0 +1,183 @@
+@model (string Name, int Size)
+@{
+    var size = Model.Size > 0 ? Model.Size : 18;
+}
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@size"
+     height="@size"
+     viewBox="0 0 24 24"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="1.8"
+     stroke-linecap="round"
+     stroke-linejoin="round"
+     class="lms-outline-icon flex-shrink-0"
+     aria-hidden="true">
+    @switch (Model.Name)
+    {
+        case "home":
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+            break;
+        case "layout-dashboard":
+            <rect x="3" y="3" width="8" height="9" rx="1.5" />
+            <rect x="13" y="3" width="8" height="5" rx="1.5" />
+            <rect x="13" y="10" width="8" height="11" rx="1.5" />
+            <rect x="3" y="14" width="8" height="7" rx="1.5" />
+            break;
+        case "compass":
+            <circle cx="12" cy="12" r="9" />
+            <polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2" />
+            break;
+        case "books":
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            <path d="M8 7h8" />
+            <path d="M8 11h5" />
+            break;
+        case "book-open":
+            <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v16H4.5A2.5 2.5 0 0 0 2 21V5.5Z" />
+            <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v16h7.5a2.5 2.5 0 0 1 2.5 2V5.5Z" />
+            break;
+        case "book":
+            <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v18H7.5A2.5 2.5 0 0 0 5 22V4.5Z" />
+            <path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H19" />
+            break;
+        case "grid":
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            break;
+        case "bookmark":
+            <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z" />
+            break;
+        case "history":
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M12 7v5l3 2" />
+            break;
+        case "shopping-bag":
+            <path d="M6 7h12l1 13H5L6 7Z" />
+            <path d="M9 7V6a3 3 0 0 1 6 0v1" />
+            break;
+        case "sparkles":
+            <path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Z" />
+            <path d="M5 16l.8 2.2L8 19l-2.2.8L5 22l-.8-2.2L2 19l2.2-.8L5 16Z" />
+            <path d="M19 14l.6 1.4L21 16l-1.4.6L19 18l-.6-1.4L17 16l1.4-.6L19 14Z" />
+            break;
+        case "message-square":
+            <path d="M21 14a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9Z" />
+            <path d="M8 9h8" />
+            <path d="M8 13h5" />
+            break;
+        case "bell":
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            break;
+        case "user":
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+            break;
+        case "user-circle":
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="10" r="3" />
+            <path d="M6.8 18.7a6 6 0 0 1 10.4 0" />
+            break;
+        case "lock":
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            break;
+        case "repeat":
+            <path d="m17 2 4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="m7 22-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+            break;
+        case "clock":
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3.5 2" />
+            break;
+        case "clipboard-list":
+            <rect x="5" y="4" width="14" height="17" rx="2" />
+            <path d="M9 2h6v3H9z" />
+            <path d="M9 10h6" />
+            <path d="M9 14h6" />
+            <path d="M9 18h4" />
+            break;
+        case "corner-down-left":
+            <polyline points="9 10 4 15 9 20" />
+            <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+            break;
+        case "layers":
+            <polygon points="12 3 3 8 12 13 21 8 12 3" />
+            <polyline points="3 13 12 18 21 13" />
+            <polyline points="3 18 12 23 21 18" />
+            break;
+        case "credit-card":
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <line x1="2" y1="10" x2="22" y2="10" />
+            <line x1="6" y1="15" x2="10" y2="15" />
+            break;
+        case "plus-square":
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <path d="M12 8v8" />
+            <path d="M8 12h8" />
+            break;
+        case "tag":
+            <path d="M12 2H4a2 2 0 0 0-2 2v8l8.6 8.6a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8L12 2Z" />
+            <circle cx="7.5" cy="7.5" r="1.2" />
+            break;
+        case "bar-chart":
+            <path d="M3 20h18" />
+            <rect x="5" y="12" width="3" height="8" rx="0.5" />
+            <rect x="10.5" y="7" width="3" height="13" rx="0.5" />
+            <rect x="16" y="4" width="3" height="16" rx="0.5" />
+            break;
+        case "shield":
+            <path d="M12 3 4 6.5V12c0 4.8 3.4 8.7 8 10 4.6-1.3 8-5.2 8-10V6.5L12 3Z" />
+            <path d="m9.5 12 1.8 1.8 3.7-3.8" />
+            break;
+        case "users":
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="3.5" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.2a3.5 3.5 0 0 1 0 6.6" />
+            break;
+        case "user-plus":
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="8.5" cy="7" r="3.5" />
+            <line x1="20" y1="8" x2="20" y2="14" />
+            <line x1="17" y1="11" x2="23" y2="11" />
+            break;
+        case "file-text":
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="8" y1="13" x2="16" y2="13" />
+            <line x1="8" y1="17" x2="13" y2="17" />
+            break;
+        case "activity":
+            <polyline points="22 12 18 12 15 20 9 4 6 12 2 12" />
+            break;
+        case "log-in":
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+            <polyline points="10 17 15 12 10 7" />
+            <line x1="15" y1="12" x2="3" y2="12" />
+            break;
+        case "log-out":
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+            break;
+        case "chevron-down":
+            <polyline points="6 9 12 15 18 9" />
+            break;
+        case "panel-left-close":
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="9" y1="3" x2="9" y2="21" />
+            <polyline points="16 15 13 12 16 9" />
+            break;
+        default:
+            <circle cx="12" cy="12" r="9" />
+            break;
+    }
+</svg>

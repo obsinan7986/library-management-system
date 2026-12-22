@@ -15,10 +15,42 @@ namespace LibraryManagementSystem.Web.Controllers;
 public class NotificationsController : Controller
 {
     private readonly INotificationService _notificationService;
+    private readonly ISidebarBadgeService? _sidebarBadgeService;
 
-    public NotificationsController(INotificationService notificationService)
+    public NotificationsController(
+        INotificationService notificationService,
+        ISidebarBadgeService? sidebarBadgeService = null)
     {
         _notificationService = notificationService;
+        _sidebarBadgeService = sidebarBadgeService;
+    }
+
+    [HttpGet]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public async Task<IActionResult> SidebarBadges(CancellationToken cancellationToken = default)
+    {
+        if (_sidebarBadgeService is not null)
+        {
+            var counts = await _sidebarBadgeService.GetBadgesAsync(User, cancellationToken);
+            return Json(new
+            {
+                unreadNotifications = counts.UnreadNotifications,
+                readyReservations = counts.ReadyReservations,
+                overdueBooks = counts.OverdueBooks
+            });
+        }
+
+        var userId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var unreadCount = string.IsNullOrWhiteSpace(userId)
+            ? 0
+            : await _notificationService.GetUnreadCountAsync(userId, cancellationToken);
+
+        return Json(new
+        {
+            unreadNotifications = unreadCount,
+            readyReservations = 0L,
+            overdueBooks = 0L
+        });
     }
 
     [HttpGet]

@@ -1,0 +1,103 @@
+@model SidebarViewModel
+
+<aside id="appSidebar"
+       class="lms-sidebar offcanvas-lg offcanvas-start d-flex flex-column"
+       tabindex="-1"
+       aria-labelledby="appSidebarLabel"
+       data-role-key="@Model.RoleKey">
+    <div class="lms-sidebar-header">
+        <a asp-controller="Home"
+           asp-action="Index"
+           class="lms-sidebar-brand text-decoration-none text-reset"
+           data-sidebar-tooltip="City Central Library">
+            <img src="~/images/library-emblem.svg"
+                 alt="City Central Library emblem"
+                 class="lms-brand-emblem"
+                 width="38"
+                 height="38"
+                 decoding="async" />
+            <span class="lms-brand-text">
+                <span id="appSidebarLabel" class="fw-bold lh-sm d-block">City Central</span>
+                <span class="small text-muted-accessible d-block">Library System</span>
+            </span>
+        </a>
+
+        <button type="button"
+                class="btn btn-outline-secondary btn-sm lms-sidebar-collapse-btn d-none d-lg-inline-flex align-items-center justify-content-center"
+                data-sidebar-collapse
+                data-sidebar-tooltip="Toggle sidebar"
+                aria-expanded="true"
+                aria-controls="appSidebar"
+                aria-label="Collapse sidebar">
+            <partial name="_SidebarIcon" model="@(("panel-left-close", 16))" />
+        </button>
+
+        <button type="button"
+                class="btn-close d-lg-none"
+                data-bs-dismiss="offcanvas"
+                data-bs-target="#appSidebar"
+                aria-label="Close navigation menu"></button>
+    </div>
+
+    <nav class="lms-sidebar-nav flex-grow-1"
+         aria-label="Primary navigation"
+         data-sidebar-nav="true">
+        @foreach (var group in Model.Groups)
+        {
+            <partial name="_SidebarGroup" model="group" />
+        }
+    </nav>
+
+    <div class="lms-sidebar-footer">
+        @if (Model.IsAuthenticated)
+        {
+            <div class="lms-sidebar-user-card">
+                <a asp-controller="Account"
+                   asp-action="Profile"
+                   class="lms-sidebar-user-link"
+                   data-sidebar-tooltip="@($"{Model.DisplayName} ({Model.RoleLabel})")"
+                   aria-label="@($"{Model.DisplayName}, {Model.RoleLabel} - Open profile")">
+                    <span class="lms-sidebar-user-avatar" aria-hidden="true">@Model.Initials</span>
+                    <span class="lms-sidebar-user-meta">
+                        <span class="lms-sidebar-user-name">@Model.DisplayName</span>
+                        <span class="lms-sidebar-user-role">@Model.RoleLabel</span>
+                    </span>
+                </a>
+                <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 flex-shrink-0">
+                    <button type="submit"
+                            class="lms-sidebar-logout-btn"
+                            data-sidebar-tooltip="Logout"
+                            aria-label="Logout"
+                            title="Logout">
+                        <partial name="_SidebarIcon" model="@(("log-out", 17))" />
+                    </button>
+                </form>
+            </div>
+        }
+        else
+        {
+            <div class="lms-sidebar-user-card">
+                <a asp-controller="Account"
+                   asp-action="Login"
+                   class="lms-sidebar-user-link"
+                   data-sidebar-tooltip="Sign In">
+                    <span class="lms-sidebar-user-avatar lms-sidebar-user-avatar-guest" aria-hidden="true">
+                        <partial name="_SidebarIcon" model="@(("user", 16))" />
+                    </span>
+                    <span class="lms-sidebar-user-meta">
+                        <span class="lms-sidebar-user-name">@Model.DisplayName</span>
+                        <span class="lms-sidebar-user-role">Sign in for full access</span>
+                    </span>
+                </a>
+                <a asp-controller="Account"
+                   asp-action="Login"
+                   class="lms-sidebar-logout-btn text-decoration-none"
+                   data-sidebar-tooltip="Sign In"
+                   aria-label="Sign in"
+                   title="Sign in">
+                    <partial name="_SidebarIcon" model="@(("log-in", 17))" />
+                </a>
+            </div>
+        }
+    </div>
+</aside>

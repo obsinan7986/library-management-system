@@ -87,6 +87,7 @@ builder.Services.AddScoped<IBorrowService, BorrowService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 builder.Services.AddScoped<IReturnAndFineService, ReturnAndFineService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<ISidebarBadgeService, SidebarBadgeService>();
 builder.Services.AddScoped<IDashboardAndReportService, DashboardAndReportService>();
 builder.Services.AddSingleton<IAiRateLimiter, SlidingWindowAiRateLimiter>();
 builder.Services.AddScoped<ILibraryAssistantService, LibraryAssistantService>();
