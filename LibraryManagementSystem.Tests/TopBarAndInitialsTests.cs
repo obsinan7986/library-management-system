@@ -26,14 +26,17 @@ public class TopBarAndInitialsTests
     {
         var root = FindSolutionRoot();
         var topBar = File.ReadAllText(Path.Combine(root, "LibraryManagementSystem.Web", "Views", "Shared", "_TopBar.cshtml"));
+        var sidebarDefault = File.ReadAllText(Path.Combine(root, "LibraryManagementSystem.Web", "Views", "Shared", "Components", "Sidebar", "Default.cshtml"));
         var siteJs = File.ReadAllText(Path.Combine(root, "LibraryManagementSystem.Web", "wwwroot", "js", "site.js"));
 
         Assert.Contains("NameInitialsHelper.GetInitials", topBar);
         Assert.Contains("class=\"lms-user-avatar\"", topBar);
         Assert.Contains("visually-hidden", topBar);
-        Assert.Contains("lms-role-badge", topBar);
-        Assert.Contains("title=\"@safeFullName\"", topBar);
-        Assert.Contains("aria-label=\"@profileAriaLabel\"", topBar);
+        Assert.Contains("My Profile", topBar);
+        Assert.DoesNotContain("lms-role-badge", topBar);
+        Assert.Contains("title=\"@profileLabel\"", topBar);
+        Assert.Contains("aria-label=\"@profileLabel\"", topBar);
+        Assert.Contains("lms-sidebar-user-role", sidebarDefault);
         Assert.Contains("data-theme-toggle", topBar);
         Assert.Contains("aria-label=\"Switch to dark mode\"", topBar);
         Assert.DoesNotContain("data-theme-label", topBar);

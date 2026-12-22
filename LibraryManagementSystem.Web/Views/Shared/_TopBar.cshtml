@@ -6,9 +6,9 @@
     var safeFullName = string.IsNullOrWhiteSpace(displayName) ? "Library User" : displayName;
     var initials = NameInitialsHelper.GetInitials(displayName);
     var role = User.FindFirstValue(ClaimTypes.Role);
-    var profileAriaLabel = string.IsNullOrWhiteSpace(role)
-        ? $"{safeFullName} - View profile"
-        : $"{safeFullName}, {role} - View profile";
+    var profileLabel = string.IsNullOrWhiteSpace(role)
+        ? $"{safeFullName}, My Profile"
+        : $"{safeFullName}, {role}, My Profile";
 }
 
 <header class="lms-topbar px-2 px-sm-3 px-lg-4 py-2">
@@ -52,7 +52,7 @@
             </div>
         </form>
 
-        <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0 order-2 order-sm-3">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0 order-2 order-sm-3">
             <button type="button"
                     class="btn btn-outline-secondary lms-icon-btn lms-theme-toggle"
                     data-theme-toggle
@@ -76,20 +76,16 @@
 
                 <a asp-controller="Account"
                    asp-action="Profile"
-                   class="btn lms-profile-trigger d-inline-flex align-items-center gap-1 gap-sm-2"
+                   class="btn lms-profile-trigger d-inline-flex align-items-center justify-content-center"
                    data-bs-toggle="tooltip"
                    data-bs-placement="bottom"
-                   data-bs-title="@safeFullName"
-                   title="@safeFullName"
-                   aria-label="@profileAriaLabel">
+                   data-bs-title="@profileLabel"
+                   title="@profileLabel"
+                   aria-label="@profileLabel">
                     <span class="lms-user-avatar" aria-hidden="true">@initials</span>
-                    <span class="visually-hidden">@safeFullName</span>
-                    @if (!string.IsNullOrWhiteSpace(role))
-                    {
-                        <span class="badge text-bg-primary lms-role-badge">@role</span>
-                    }
+                    <span class="visually-hidden">@profileLabel</span>
                 </a>
-                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline m-0">
                     <button type="submit" class="btn btn-primary btn-sm lms-logout-btn">Logout</button>
                 </form>
             }

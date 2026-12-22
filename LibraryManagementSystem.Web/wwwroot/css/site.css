@@ -1627,20 +1627,21 @@ body {
 }
 
 .lms-profile-trigger {
-  padding: 0.1875rem 0.5rem 0.1875rem 0.25rem;
-  border-radius: 999px;
+  padding: 0.125rem;
+  border-radius: 50%;
   border: 1px solid var(--lms-border);
   background-color: var(--lms-surface);
   color: var(--lms-text);
   text-decoration: none;
   flex-shrink: 0;
+  line-height: 1;
   transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .lms-profile-trigger:hover,
 .lms-profile-trigger:focus-visible {
   border-color: var(--lms-primary);
-  background-color: var(--lms-surface-muted);
+  background-color: var(--lms-surface-alt);
   color: var(--lms-text);
 }
 
@@ -1648,8 +1649,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.875rem;
-  height: 1.875rem;
+  width: 1.9rem;
+  height: 1.9rem;
   border-radius: 50%;
   background-color: #1e3a8a;
   color: #ffffff;
@@ -1669,13 +1670,6 @@ body {
   border-color: #d6ac55;
 }
 
-.lms-role-badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 1.1;
-  padding: 0.25rem 0.45rem;
-}
-
 @media (max-width: 575.98px) {
   .lms-icon-btn {
     width: 2rem;
@@ -1683,18 +1677,13 @@ body {
   }
 
   .lms-profile-trigger {
-    padding: 0.125rem 0.375rem 0.125rem 0.1875rem;
+    padding: 0.1rem;
   }
 
   .lms-user-avatar {
     width: 1.75rem;
     height: 1.75rem;
     font-size: 0.7rem;
-  }
-
-  .lms-role-badge {
-    font-size: 0.65rem;
-    padding: 0.2rem 0.35rem;
   }
 
   .lms-logout-btn {
