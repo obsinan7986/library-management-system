@@ -660,6 +660,8 @@ public class BooksController : Controller
             ModelState.AddModelError(nameof(model.TotalCopies), "Total copies must be at least 1 for Physical or Both format books.");
         }
 
+        await ValidateCategorySelectionAsync(model, existingBookCategory: null, cancellationToken);
+
         if (ModelState.IsValid)
         {
             await ValidatePendingDigitalInputsAsync(model, cancellationToken);
@@ -783,6 +785,7 @@ public class BooksController : Controller
         model.IsArchived = existing.IsArchived;
 
         NormalizeDigitalOnlyFields(model);
+        await ValidateCategorySelectionAsync(model, existingBookCategory: existing.Category, cancellationToken);
 
         if (ModelState.IsValid)
         {
@@ -997,27 +1000,77 @@ public class BooksController : Controller
             ? await _categoryService.GetActiveCategoryNamesAsync(cancellationToken)
             : await _bookService.GetCategoriesAsync(includeArchived: true, cancellationToken);
 
+        var selectedKey = string.IsNullOrWhiteSpace(model.Category)
+            ? string.Empty
+            : Category.NormalizeKey(model.Category);
+
         var options = activeNames
             .Select(name => new SelectListItem
             {
                 Text = name,
                 Value = name,
-                Selected = string.Equals(model.Category, name, StringComparison.OrdinalIgnoreCase)
+                Selected = !string.IsNullOrEmpty(selectedKey)
+                    && string.Equals(selectedKey, Category.NormalizeKey(name), StringComparison.Ordinal)
             })
             .ToList();
 
         if (!string.IsNullOrWhiteSpace(existingBookCategory)
-            && !options.Any(o => string.Equals(o.Value, existingBookCategory, StringComparison.OrdinalIgnoreCase)))
+            && !options.Any(o => string.Equals(Category.NormalizeKey(o.Value), Category.NormalizeKey(existingBookCategory), StringComparison.Ordinal)))
         {
             options.Add(new SelectListItem
             {
                 Text = $"{existingBookCategory} (Inactive)",
                 Value = existingBookCategory,
-                Selected = string.Equals(model.Category, existingBookCategory, StringComparison.OrdinalIgnoreCase)
+                Selected = !string.IsNullOrEmpty(selectedKey)
+                    && string.Equals(selectedKey, Category.NormalizeKey(existingBookCategory), StringComparison.Ordinal)
             });
         }
 
         model.CategoryOptions = options;
+    }
+
+    private async Task ValidateCategorySelectionAsync(
+        BookFormViewModel model,
+        string? existingBookCategory,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(model.Category))
+        {
+            if ((ModelState[nameof(model.Category)]?.Errors.Count ?? 0) == 0)
+            {
+                ModelState.AddModelError(nameof(model.Category), "Please select an active category.");
+            }
+            return;
+        }
+
+        if (_categoryService is null)
+        {
+            return;
+        }
+
+        var selectedKey = Category.NormalizeKey(model.Category);
+        var activeNames = await _categoryService.GetActiveCategoryNamesAsync(cancellationToken);
+        var matchedActive = activeNames.FirstOrDefault(
+            name => string.Equals(Category.NormalizeKey(name), selectedKey, StringComparison.Ordinal));
+
+        if (matchedActive is not null)
+        {
+            model.Category = matchedActive;
+            return;
+        }
+
+        var keepingExisting = !string.IsNullOrWhiteSpace(existingBookCategory)
+            && string.Equals(Category.NormalizeKey(existingBookCategory), selectedKey, StringComparison.Ordinal);
+
+        if (keepingExisting)
+        {
+            model.Category = existingBookCategory!.Trim();
+            return;
+        }
+
+        ModelState.AddModelError(
+            nameof(model.Category),
+            "Selected category does not exist or is inactive. Please choose an active category.");
     }
 
     private void NormalizeDigitalOnlyFields(BookFormViewModel model)

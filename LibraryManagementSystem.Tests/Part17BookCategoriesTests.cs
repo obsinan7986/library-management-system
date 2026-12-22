@@ -189,6 +189,95 @@ public class Part17BookCategoriesTests
         AssertStaffAuthorize(nameof(CategoriesController.Delete), isPost: true);
     }
 
+    [Fact]
+    public async Task BookForm_CategoryDropdown_UsesRequiredActiveValidation_NoStringLength_AndPreservesSelection()
+    {
+        // 1. Ensure BookFormViewModel.Category uses [Required] without [StringLength], so jQuery Validate on <select> never fires length-min=2.
+        var categoryProp = typeof(BookFormViewModel).GetProperty(nameof(BookFormViewModel.Category))!;
+        Assert.NotNull(categoryProp.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.RequiredAttribute), false).FirstOrDefault());
+        Assert.Null(categoryProp.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.StringLengthAttribute), false).FirstOrDefault());
+
+        var harness = CreateHarness();
+        await harness.CategoryService.CreateAsync("Event Driven Programming", "Events and messaging.", "admin-1");
+        var inactiveCat = (await harness.CategoryService.CreateAsync("Archived Topic", "Inactive.", "admin-1")).Data!;
+        await harness.CategoryService.SetActiveAsync(inactiveCat.Id, isActive: false, "admin-1");
+
+        var controller = new BooksController(
+            harness.BookService,
+            new StubCoverImageService(),
+            categoryService: harness.CategoryService)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                    [
+                        new Claim(ClaimTypes.NameIdentifier, "lib-1"),
+                        new Claim(ClaimTypes.Role, nameof(UserRole.Librarian))
+                    ], "Test"))
+                }
+            },
+            TempData = new Microsoft.AspNetCore.Mvc.ViewFeatures.TempDataDictionary(
+                new DefaultHttpContext(),
+                new StubTempDataProvider())
+        };
+
+        // 2. Rejects empty, unknown, or inactive categories with field-level ModelState error on Category
+        var invalidCatModel = new BookFormViewModel
+        {
+            Title = "Reactive Design",
+            Author = "Mr. Kibru",
+            Isbn = "978-0000000401",
+            Category = "Archived Topic",
+            Description = "Event-driven systems architecture guide.",
+            PublicationYear = 2026,
+            Format = BookFormat.DigitalOnly
+        };
+        var rejectedView = Assert.IsType<ViewResult>(await controller.Create(invalidCatModel, CancellationToken.None));
+        Assert.False(controller.ModelState.IsValid);
+        Assert.True(controller.ModelState.ContainsKey(nameof(BookFormViewModel.Category)));
+
+        // 3. Keeps selected active category after an unrelated failed submit (e.g., DigitalOnly omitted no, duplicate ISBN or invalid Physical copies)
+        controller.ModelState.Clear();
+        var failedSubmitModel = new BookFormViewModel
+        {
+            Title = "Reactive Design",
+            Author = "Mr. Kibru",
+            Isbn = "978-0000000402",
+            Category = "Event Driven Programming",
+            Description = "Event-driven systems architecture guide.",
+            PublicationYear = 2026,
+            Format = BookFormat.Physical,
+            TotalCopies = 0 // triggers Physical copy error after Category validation passes
+        };
+        var failedView = Assert.IsType<ViewResult>(await controller.Create(failedSubmitModel, CancellationToken.None));
+        var returnedVm = Assert.IsType<BookFormViewModel>(failedView.Model);
+        Assert.False(controller.ModelState.ContainsKey(nameof(BookFormViewModel.Category)));
+        Assert.Equal("Event Driven Programming", returnedVm.Category);
+        Assert.Contains(returnedVm.CategoryOptions, o => o.Value == "Event Driven Programming" && o.Selected);
+
+        // 4. Valid submit creates book and Edit GET keeps selected category selected
+        controller.ModelState.Clear();
+        failedSubmitModel.Format = BookFormat.DigitalOnly;
+        var createRedirect = Assert.IsType<RedirectToActionResult>(await controller.Create(failedSubmitModel, CancellationToken.None));
+        Assert.Equal(nameof(BooksController.Details), createRedirect.ActionName);
+
+        var savedBook = Assert.Single(await harness.BookRepository.GetAllAsync());
+        Assert.Equal("Event Driven Programming", savedBook.Category);
+
+        var editView = Assert.IsType<ViewResult>(await controller.Edit(savedBook.Id, CancellationToken.None));
+        var editVm = Assert.IsType<BookFormViewModel>(editView.Model);
+        Assert.Equal("Event Driven Programming", editVm.Category);
+        Assert.Contains(editVm.CategoryOptions, o => o.Value == "Event Driven Programming" && o.Selected);
+    }
+
+    private sealed class StubTempDataProvider : Microsoft.AspNetCore.Mvc.ViewFeatures.ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
+    }
+
     private static void AssertStaffAuthorize(string actionName, bool isPost)
     {
         var method = typeof(CategoriesController).GetMethod(actionName);

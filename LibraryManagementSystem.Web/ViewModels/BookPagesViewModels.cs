@@ -199,8 +199,8 @@ public sealed class BookFormViewModel : IValidatableObject
     [Display(Name = "ISBN")]
     public string Isbn { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Category is required.")]
-    [StringLength(80, MinimumLength = 2, ErrorMessage = "Category must be between 2 and 80 characters.")]
+    [Required(ErrorMessage = "Please select an active category.")]
+    [Display(Name = "Category")]
     public string Category { get; set; } = string.Empty;
 
     public IReadOnlyList<SelectListItem> CategoryOptions { get; set; } = Array.Empty<SelectListItem>();
