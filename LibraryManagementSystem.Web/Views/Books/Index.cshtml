@@ -3,6 +3,33 @@
 @{
     ViewData["Title"] = "Book Catalog";
     ViewData["PageHeader"] = "Book Catalog";
+
+    var availabilityNorm = (Model.Availability ?? string.Empty).Trim().ToLowerInvariant();
+    var hasQuery = !string.IsNullOrWhiteSpace(Model.Query);
+    var hasCategory = !string.IsNullOrWhiteSpace(Model.SelectedCategory);
+    var hasAvailability = availabilityNorm is "available" or "unavailable";
+    var hasCustomSort = Model.SortBy != BookSortOption.TitleAsc;
+    var hasArchivedFilter = Model.CanManageBooks && Model.IncludeArchived;
+    var hasAnyFilter = hasQuery || hasCategory || hasAvailability || hasCustomSort || hasArchivedFilter;
+
+    var mobileExtraFilterCount = (hasAvailability ? 1 : 0) + (hasCustomSort ? 1 : 0) + (hasArchivedFilter ? 1 : 0);
+
+    var availabilityLabel = availabilityNorm switch
+    {
+        "available" => "Available",
+        "unavailable" => "Borrowed",
+        _ => "All"
+    };
+
+    var sortLabel = Model.SortBy switch
+    {
+        BookSortOption.TitleDesc => "Title (Z–A)",
+        BookSortOption.AuthorAsc => "Author (A–Z)",
+        BookSortOption.YearDesc => "Year (Newest)",
+        BookSortOption.YearAsc => "Year (Oldest)",
+        BookSortOption.AvailableDesc => "Most Available",
+        _ => "Title (A–Z)"
+    };
 }
 
 @if (Model.Notice is not null)
@@ -10,100 +37,229 @@
     <partial name="_AlertBanner" model="Model.Notice" />
 }
 
-<section class="lms-card p-3 p-md-4 mb-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-            <h1 class="h3 fw-bold mb-1">Library Book Catalog</h1>
-            <p class="small text-muted-accessible mb-0">
-                Search by title, author, or ISBN, filter by category and availability, sort, and browse pages.
-            </p>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="badge rounded-pill text-bg-secondary">@Model.TotalCount total matches</span>
-            <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary btn-sm">
-                Browse Categories
-            </a>
-            @if (Model.CanManageBooks)
-            {
-                <a asp-controller="Categories" asp-action="Manage" class="btn btn-outline-primary btn-sm">
-                    Manage Categories
-                </a>
-                <a asp-controller="Books" asp-action="Create" class="btn btn-primary btn-sm">
-                    + Add Book
-                </a>
-            }
-        </div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="min-w-0">
+        <h1 class="h3 fw-bold mb-1">Library Book Catalog</h1>
+        <p class="small text-muted-accessible mb-0">
+            Search by title, author, or ISBN, filter by category and availability, and browse pages.
+        </p>
     </div>
-
-    @if (Model.CategoryChips.Count > 0)
-    {
-        <div class="lms-category-chips mb-3" role="navigation" aria-label="Quick category filter chips">
-            <a asp-controller="Books"
-               asp-action="Index"
-               asp-route-query="@Model.Query"
-               asp-route-availability="@Model.Availability"
-               asp-route-sortBy="@Model.SortBy"
-               asp-route-includeArchived="@Model.IncludeArchived"
-               class="lms-category-chip @(string.IsNullOrWhiteSpace(Model.SelectedCategory) ? "active" : "")">
-                <span>All Categories</span>
+    <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+        <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary btn-sm">
+            Browse Categories
+        </a>
+        @if (Model.CanManageBooks)
+        {
+            <a asp-controller="Categories" asp-action="Manage" class="btn btn-outline-primary btn-sm">
+                Manage Categories
             </a>
-            @foreach (var chip in Model.CategoryChips)
-            {
-                var isSelected = string.Equals(Model.SelectedCategory, chip.Name, StringComparison.OrdinalIgnoreCase);
-                <a asp-controller="Books"
-                   asp-action="Index"
-                   asp-route-query="@Model.Query"
-                   asp-route-category="@chip.Name"
-                   asp-route-availability="@Model.Availability"
-                   asp-route-sortBy="@Model.SortBy"
-                   asp-route-includeArchived="@Model.IncludeArchived"
-                   class="lms-category-chip @(isSelected ? "active" : "")">
-                    <span>@chip.Name</span>
-                    @if (chip.BookCount > 0)
-                    {
-                        <span class="lms-category-chip-count">@chip.BookCount</span>
-                    }
-                </a>
-            }
-        </div>
-    }
+            <a asp-controller="Books" asp-action="Create" class="btn btn-primary btn-sm">
+                + Add Book
+            </a>
+        }
+    </div>
+</div>
 
-    <form asp-controller="Books" asp-action="Index" method="get" class="row g-3 align-items-end">
-        <div class="col-12 col-md-4">
-            <label for="catalogQuery" class="form-label small fw-semibold">Search (Title, Author, ISBN)</label>
-            <input id="catalogQuery"
-                   name="query"
-                   type="search"
-                   class="form-control"
-                   placeholder="e.g. Clean Architecture, Kleppmann, 978..."
-                   value="@Model.Query" />
-        </div>
+<section class="lms-catalog-toolbar p-3 mb-3" aria-label="Catalog search and filters">
+    <form asp-controller="Books"
+          asp-action="Index"
+          method="get"
+          id="catalogFilterForm"
+          data-catalog-form="true">
+        <input type="hidden" id="catalogSelectedCategory" name="category" value="@Model.SelectedCategory" />
 
-        <div class="col-12 col-sm-6 col-md-3">
-            <label for="catalogCategory" class="form-label small fw-semibold">Category</label>
-            <select id="catalogCategory" name="category" class="form-select">
-                <option value="">All Categories</option>
-                @foreach (var category in Model.Categories)
+        <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2 gap-md-3">
+            <!-- Large Search Input with icon & clear button -->
+            <div class="flex-grow-1 min-w-0 lms-catalog-search-col">
+                <label for="catalogQuery" class="visually-hidden">Search books by title, author, or ISBN</label>
+                <div class="lms-catalog-search-wrap">
+                    <span class="lms-catalog-search-icon" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                        </svg>
+                    </span>
+                    <input id="catalogQuery"
+                           name="query"
+                           type="search"
+                           autocomplete="off"
+                           class="form-control form-control-lg lms-catalog-search-input"
+                           placeholder="Search title, author, or ISBN..."
+                           aria-label="Search books by title, author, or ISBN"
+                           value="@Model.Query" />
+                    <button type="button"
+                            id="catalogSearchClearBtn"
+                            class="lms-catalog-clear-btn @(hasQuery ? "" : "d-none")"
+                            aria-label="Clear search">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Filters Offcanvas Trigger -->
+            <button type="button"
+                    class="btn btn-outline-secondary d-inline-flex d-md-none align-items-center gap-2 lms-catalog-mobile-filter-btn flex-shrink-0"
+                    data-bs-toggle="offcanvas"
+                    data-bs-target="#catalogFiltersOffcanvas"
+                    aria-controls="catalogFiltersOffcanvas"
+                    aria-label="Open availability and sort filters">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5z" />
+                </svg>
+                <span>Filters</span>
+                @if (mobileExtraFilterCount > 0)
                 {
-                    <option value="@category" selected="@(string.Equals(Model.SelectedCategory, category, StringComparison.OrdinalIgnoreCase))">
-                        @category
-                    </option>
+                    <span id="catalogMobileFilterBadge" class="badge rounded-pill text-bg-primary">@mobileExtraFilterCount</span>
                 }
-            </select>
+                else
+                {
+                    <span id="catalogMobileFilterBadge" class="badge rounded-pill text-bg-primary d-none">0</span>
+                }
+            </button>
+
+            <!-- Desktop Availability Segmented Toggle & Compact Sort -->
+            <div class="d-none d-md-flex align-items-center gap-2 flex-shrink-0">
+                <div class="btn-group lms-segmented-toggle" role="group" aria-label="Availability filter">
+                    <input type="radio"
+                           class="btn-check"
+                           name="availability"
+                           id="availAll"
+                           value=""
+                           checked="@(!hasAvailability)" />
+                    <label class="btn btn-sm lms-segment-btn" for="availAll">All</label>
+
+                    <input type="radio"
+                           class="btn-check"
+                           name="availability"
+                           id="availAvailable"
+                           value="available"
+                           checked="@(availabilityNorm == "available")" />
+                    <label class="btn btn-sm lms-segment-btn" for="availAvailable">Available</label>
+
+                    <input type="radio"
+                           class="btn-check"
+                           name="availability"
+                           id="availBorrowed"
+                           value="unavailable"
+                           checked="@(availabilityNorm == "unavailable")" />
+                    <label class="btn btn-sm lms-segment-btn" for="availBorrowed">Borrowed</label>
+                </div>
+
+                <div class="lms-catalog-sort-wrap">
+                    <label for="catalogSortBy" class="visually-hidden">Sort books</label>
+                    <select id="catalogSortBy" name="sortBy" class="form-select form-select-sm lms-catalog-sort-select" aria-label="Sort books">
+                        <option value="@BookSortOption.TitleAsc" selected="@(Model.SortBy == BookSortOption.TitleAsc)">Sort: Title (A–Z)</option>
+                        <option value="@BookSortOption.TitleDesc" selected="@(Model.SortBy == BookSortOption.TitleDesc)">Sort: Title (Z–A)</option>
+                        <option value="@BookSortOption.AuthorAsc" selected="@(Model.SortBy == BookSortOption.AuthorAsc)">Sort: Author (A–Z)</option>
+                        <option value="@BookSortOption.YearDesc" selected="@(Model.SortBy == BookSortOption.YearDesc)">Sort: Year (Newest)</option>
+                        <option value="@BookSortOption.YearAsc" selected="@(Model.SortBy == BookSortOption.YearAsc)">Sort: Year (Oldest)</option>
+                        <option value="@BookSortOption.AvailableDesc" selected="@(Model.SortBy == BookSortOption.AvailableDesc)">Sort: Most Available</option>
+                    </select>
+                </div>
+
+                @if (Model.CanManageBooks)
+                {
+                    <div class="form-check form-check-inline m-0 ps-2 d-flex align-items-center">
+                        <input id="includeArchived"
+                               name="includeArchived"
+                               type="checkbox"
+                               value="true"
+                               class="form-check-input"
+                               checked="@Model.IncludeArchived" />
+                        <label for="includeArchived" class="form-check-label small text-nowrap ms-1">
+                            Archived
+                        </label>
+                    </div>
+                }
+            </div>
+
+            <!-- Fallback submit button when JavaScript is disabled -->
+            <noscript>
+                <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Apply Filters</button>
+            </noscript>
         </div>
 
-        <div class="col-12 col-sm-6 col-md-2">
-            <label for="catalogAvailability" class="form-label small fw-semibold">Availability</label>
-            <select id="catalogAvailability" name="availability" class="form-select">
-                <option value="">Any</option>
-                <option value="available" selected="@(string.Equals(Model.Availability, "available", StringComparison.OrdinalIgnoreCase))">Available</option>
-                <option value="unavailable" selected="@(string.Equals(Model.Availability, "unavailable", StringComparison.OrdinalIgnoreCase))">Checked Out</option>
-            </select>
+        @if (Model.CategoryChips.Count > 0)
+        {
+            <div id="catalogChipsContainer" class="lms-category-chips-outer mt-2 pt-2 border-top">
+                <div class="lms-category-chips-scroll" role="navigation" aria-label="Filter books by category">
+                    <a asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       data-catalog-chip=""
+                       aria-current="@(!hasCategory ? "true" : "false")"
+                       class="lms-category-chip @(!hasCategory ? "active" : "")">
+                        <span>All Categories</span>
+                    </a>
+                    @foreach (var chip in Model.CategoryChips)
+                    {
+                        var isSelected = string.Equals(Model.SelectedCategory, chip.Name, StringComparison.OrdinalIgnoreCase);
+                        <a asp-controller="Books"
+                           asp-action="Index"
+                           asp-route-query="@Model.Query"
+                           asp-route-category="@chip.Name"
+                           asp-route-availability="@Model.Availability"
+                           asp-route-sortBy="@Model.SortBy"
+                           asp-route-includeArchived="@Model.IncludeArchived"
+                           data-catalog-chip="@chip.Name"
+                           aria-current="@(isSelected ? "true" : "false")"
+                           class="lms-category-chip @(isSelected ? "active" : "")">
+                            <span>@chip.Name</span>
+                            <span class="lms-category-chip-count" aria-label="@chip.BookCount books">@chip.BookCount</span>
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+    </form>
+</section>
+
+<!-- Mobile Offcanvas Filter Drawer (Availability, Sort, Staff Archived) -->
+<div class="offcanvas offcanvas-bottom lms-catalog-offcanvas"
+     tabindex="-1"
+     id="catalogFiltersOffcanvas"
+     aria-labelledby="catalogFiltersOffcanvasLabel">
+    <div class="offcanvas-header border-bottom">
+        <h2 class="offcanvas-title h6 fw-bold mb-0" id="catalogFiltersOffcanvasLabel">Filter &amp; Sort Books</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close filters"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-4">
+        <div>
+            <div class="small fw-semibold mb-2">Availability</div>
+            <div class="btn-group w-100 lms-segmented-toggle" role="group" aria-label="Mobile availability filter">
+                <input type="radio"
+                       class="btn-check"
+                       id="mobileAvailAll"
+                       data-mobile-availability=""
+                       value=""
+                       checked="@(!hasAvailability)" />
+                <label class="btn lms-segment-btn" for="mobileAvailAll">All</label>
+
+                <input type="radio"
+                       class="btn-check"
+                       id="mobileAvailAvailable"
+                       data-mobile-availability="available"
+                       value="available"
+                       checked="@(availabilityNorm == "available")" />
+                <label class="btn lms-segment-btn" for="mobileAvailAvailable">Available</label>
+
+                <input type="radio"
+                       class="btn-check"
+                       id="mobileAvailBorrowed"
+                       data-mobile-availability="unavailable"
+                       value="unavailable"
+                       checked="@(availabilityNorm == "unavailable")" />
+                <label class="btn lms-segment-btn" for="mobileAvailBorrowed">Borrowed</label>
+            </div>
         </div>
 
-        <div class="col-12 col-sm-6 col-md-3">
-            <label for="catalogSortBy" class="form-label small fw-semibold">Sort By</label>
-            <select id="catalogSortBy" name="sortBy" class="form-select">
+        <div>
+            <label for="mobileCatalogSortBy" class="form-label small fw-semibold">Sort By</label>
+            <select id="mobileCatalogSortBy" class="form-select" data-mobile-sort aria-label="Sort books on mobile">
                 <option value="@BookSortOption.TitleAsc" selected="@(Model.SortBy == BookSortOption.TitleAsc)">Title (A–Z)</option>
                 <option value="@BookSortOption.TitleDesc" selected="@(Model.SortBy == BookSortOption.TitleDesc)">Title (Z–A)</option>
                 <option value="@BookSortOption.AuthorAsc" selected="@(Model.SortBy == BookSortOption.AuthorAsc)">Author (A–Z)</option>
@@ -115,69 +271,184 @@
 
         @if (Model.CanManageBooks)
         {
-            <div class="col-12 col-md-8">
-                <div class="form-check">
-                    <input id="includeArchived"
-                           name="includeArchived"
-                           type="checkbox"
-                           value="true"
-                           class="form-check-input"
-                           checked="@Model.IncludeArchived" />
-                    <label for="includeArchived" class="form-check-label small">
-                        Include archived books
-                    </label>
-                </div>
+            <div class="form-check">
+                <input id="mobileIncludeArchived"
+                       type="checkbox"
+                       class="form-check-input"
+                       data-mobile-archived
+                       checked="@Model.IncludeArchived" />
+                <label for="mobileIncludeArchived" class="form-check-label small">
+                    Include archived books
+                </label>
             </div>
         }
 
-        <div class="col-12 @(Model.CanManageBooks ? "col-md-4" : "") d-flex justify-content-md-end gap-2">
-            <button type="submit" class="btn btn-primary px-4">Apply Filters</button>
-            <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">Reset</a>
+        <div class="mt-auto pt-3 border-top d-flex align-items-center justify-content-between gap-2">
+            <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary" data-catalog-link>
+                Clear all
+            </a>
+            <button type="button" class="btn btn-primary px-4" data-bs-dismiss="offcanvas">
+                Done
+            </button>
         </div>
-    </form>
-</section>
-
-@if (Model.Books.Count == 0)
-{
-    <div class="lms-card p-5 text-center">
-        <h2 class="h5 fw-bold mb-2">No books matched your filters</h2>
-        <p class="text-muted-accessible mb-3">
-            Try clearing your search term or selecting a different category.
-        </p>
-        <a asp-controller="Books" asp-action="Index" class="btn btn-primary">Show All Books</a>
     </div>
-}
-else
-{
-    <div class="row g-3 mb-4">
-        @foreach (var book in Model.Books)
+</div>
+
+<!-- Results Bar (Result Count + Removable Active Filter Tags + Clear All) + Cards + Empty State + Pagination -->
+<div id="catalogResultsRegion" aria-live="polite">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 lms-catalog-meta-bar">
+        <div class="small text-muted-accessible fw-medium" id="catalogResultCount">
+            @if (Model.TotalCount == 0)
+            {
+                <span>0 books found</span>
+            }
+            else if (Model.TotalCount == 1)
+            {
+                <span>Showing 1 book</span>
+            }
+            else if (Model.TotalPages > 1)
+            {
+                var startIdx = ((Model.Page - 1) * Model.PageSize) + 1;
+                var endIdx = startIdx + Model.Books.Count - 1;
+                <span>Showing @startIdx–@endIdx of @Model.TotalCount books</span>
+            }
+            else
+            {
+                <span>Showing @Model.TotalCount books</span>
+            }
+        </div>
+
+        @if (hasAnyFilter)
         {
-            <div class="col-12 col-md-6 col-xl-4">
-                <partial name="_BookCard" model="book" />
-            </div>
-        }
-    </div>
-
-    @if (Model.TotalPages > 1)
-    {
-        <nav aria-label="Catalog pagination">
-            <ul class="pagination justify-content-center mb-0">
-                <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
-                    <a class="page-link"
-                       asp-controller="Books"
+            <div class="d-flex flex-wrap align-items-center gap-2" role="region" aria-label="Active filters">
+                @if (hasQuery)
+                {
+                    <a asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-category="@Model.SelectedCategory"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       data-catalog-link
+                       class="lms-active-filter-tag"
+                       aria-label="Remove search filter '@Model.Query'">
+                        <span>Search: <strong>@Model.Query</strong></span>
+                        <span class="lms-filter-tag-x" aria-hidden="true">&times;</span>
+                    </a>
+                }
+                @if (hasCategory)
+                {
+                    <a asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       data-catalog-link
+                       class="lms-active-filter-tag"
+                       aria-label="Remove category filter @Model.SelectedCategory">
+                        <span>Category: <strong>@Model.SelectedCategory</strong></span>
+                        <span class="lms-filter-tag-x" aria-hidden="true">&times;</span>
+                    </a>
+                }
+                @if (hasAvailability)
+                {
+                    <a asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-category="@Model.SelectedCategory"
+                       asp-route-sortBy="@Model.SortBy"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       data-catalog-link
+                       class="lms-active-filter-tag"
+                       aria-label="Remove availability filter @availabilityLabel">
+                        <span>Availability: <strong>@availabilityLabel</strong></span>
+                        <span class="lms-filter-tag-x" aria-hidden="true">&times;</span>
+                    </a>
+                }
+                @if (hasCustomSort)
+                {
+                    <a asp-controller="Books"
+                       asp-action="Index"
+                       asp-route-query="@Model.Query"
+                       asp-route-category="@Model.SelectedCategory"
+                       asp-route-availability="@Model.Availability"
+                       asp-route-includeArchived="@Model.IncludeArchived"
+                       data-catalog-link
+                       class="lms-active-filter-tag"
+                       aria-label="Reset sort order from @sortLabel">
+                        <span>Sort: <strong>@sortLabel</strong></span>
+                        <span class="lms-filter-tag-x" aria-hidden="true">&times;</span>
+                    </a>
+                }
+                @if (hasArchivedFilter)
+                {
+                    <a asp-controller="Books"
                        asp-action="Index"
                        asp-route-query="@Model.Query"
                        asp-route-category="@Model.SelectedCategory"
                        asp-route-availability="@Model.Availability"
                        asp-route-sortBy="@Model.SortBy"
-                       asp-route-includeArchived="@Model.IncludeArchived"
-                       asp-route-page="@(Model.Page - 1)">
-                        Previous
+                       data-catalog-link
+                       class="lms-active-filter-tag"
+                       aria-label="Hide archived books">
+                        <span><strong>Including Archived</strong></span>
+                        <span class="lms-filter-tag-x" aria-hidden="true">&times;</span>
                     </a>
-                </li>
-                @for (var p = 1; p <= Model.TotalPages; p++)
+                }
+
+                <a asp-controller="Books"
+                   asp-action="Index"
+                   data-catalog-link
+                   class="lms-clear-all-link ms-1"
+                   aria-label="Clear all active filters">
+                    Clear all
+                </a>
+            </div>
+        }
+    </div>
+
+    @if (Model.Books.Count == 0)
+    {
+        <div class="lms-card lms-catalog-empty-state p-4 p-md-5 text-center">
+            <div class="lms-empty-state-icon mx-auto mb-3" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="currentColor" viewBox="0 0 16 16">
+                    <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                </svg>
+            </div>
+            <h2 class="h5 fw-bold mb-2">No books match your search or filters</h2>
+            <p class="text-muted-accessible small mx-auto mb-4" style="max-width: 440px;">
+                We couldn&apos;t find any catalog titles matching your current selection. Try broadening your search terms, switching availability to All, or clearing active filters.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                @if (hasAnyFilter)
                 {
-                    <li class="page-item @(p == Model.Page ? "active" : "")">
+                    <a asp-controller="Books" asp-action="Index" data-catalog-link class="btn btn-primary">
+                        Clear all filters
+                    </a>
+                }
+                <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary">
+                    Browse by Category
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            @foreach (var book in Model.Books)
+            {
+                <div class="col-12 col-md-6 col-xl-4">
+                    <partial name="_BookCard" model="book" />
+                </div>
+            }
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Catalog pagination">
+                <ul class="pagination justify-content-center mb-0">
+                    <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
                         <a class="page-link"
                            asp-controller="Books"
                            asp-action="Index"
@@ -186,25 +457,44 @@ else
                            asp-route-availability="@Model.Availability"
                            asp-route-sortBy="@Model.SortBy"
                            asp-route-includeArchived="@Model.IncludeArchived"
-                           asp-route-page="@p">
-                            @p
+                           asp-route-page="@(Model.Page - 1)"
+                           data-catalog-link>
+                            Previous
                         </a>
                     </li>
-                }
-                <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
-                    <a class="page-link"
-                       asp-controller="Books"
-                       asp-action="Index"
-                       asp-route-query="@Model.Query"
-                       asp-route-category="@Model.SelectedCategory"
-                       asp-route-availability="@Model.Availability"
-                       asp-route-sortBy="@Model.SortBy"
-                       asp-route-includeArchived="@Model.IncludeArchived"
-                       asp-route-page="@(Model.Page + 1)">
-                        Next
-                    </a>
-                </li>
-            </ul>
-        </nav>
+                    @for (var p = 1; p <= Model.TotalPages; p++)
+                    {
+                        <li class="page-item @(p == Model.Page ? "active" : "")">
+                            <a class="page-link"
+                               asp-controller="Books"
+                               asp-action="Index"
+                               asp-route-query="@Model.Query"
+                               asp-route-category="@Model.SelectedCategory"
+                               asp-route-availability="@Model.Availability"
+                               asp-route-sortBy="@Model.SortBy"
+                               asp-route-includeArchived="@Model.IncludeArchived"
+                               asp-route-page="@p"
+                               data-catalog-link>
+                                @p
+                            </a>
+                        </li>
+                    }
+                    <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                        <a class="page-link"
+                           asp-controller="Books"
+                           asp-action="Index"
+                           asp-route-query="@Model.Query"
+                           asp-route-category="@Model.SelectedCategory"
+                           asp-route-availability="@Model.Availability"
+                           asp-route-sortBy="@Model.SortBy"
+                           asp-route-includeArchived="@Model.IncludeArchived"
+                           asp-route-page="@(Model.Page + 1)"
+                           data-catalog-link>
+                            Next
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        }
     }
-}
+</div>

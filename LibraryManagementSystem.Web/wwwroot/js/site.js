@@ -467,6 +467,275 @@
         }
     }
 
+    function initCatalogFilterToolbar() {
+        const form = document.getElementById('catalogFilterForm');
+        if (!form) {
+            return;
+        }
+
+        const topbar = document.querySelector('.lms-topbar');
+        const syncTopbarOffset = () => {
+            if (topbar) {
+                const h = Math.ceil(topbar.getBoundingClientRect().height);
+                document.documentElement.style.setProperty('--lms-topbar-offset', `${h}px`);
+            }
+        };
+        syncTopbarOffset();
+        window.addEventListener('resize', syncTopbarOffset);
+
+        const queryInput = document.getElementById('catalogQuery');
+        const clearBtn = document.getElementById('catalogSearchClearBtn');
+        const categoryInput = document.getElementById('catalogSelectedCategory');
+        const sortSelect = document.getElementById('catalogSortBy');
+        const archivedCheck = document.getElementById('includeArchived');
+        const mobileSort = document.querySelector('[data-mobile-sort]');
+        const mobileArchived = document.querySelector('[data-mobile-archived]');
+        const mobileBadge = document.getElementById('catalogMobileFilterBadge');
+
+        let activeAbort = null;
+        let debounceTimer = null;
+
+        function updateClearBtnVisibility() {
+            if (!clearBtn || !queryInput) return;
+            clearBtn.classList.toggle('d-none', queryInput.value.trim().length === 0);
+        }
+
+        function updateMobileControlsFromForm() {
+            const checkedAvail = form.querySelector('input[name="availability"]:checked');
+            const availVal = checkedAvail ? checkedAvail.value : '';
+            document.querySelectorAll('[data-mobile-availability]').forEach((radio) => {
+                radio.checked = radio.value === availVal;
+            });
+
+            if (mobileSort && sortSelect) {
+                mobileSort.value = sortSelect.value;
+            }
+            if (mobileArchived && archivedCheck) {
+                mobileArchived.checked = archivedCheck.checked;
+            }
+
+            if (mobileBadge) {
+                let count = 0;
+                if (availVal) count++;
+                if (sortSelect && sortSelect.value !== 'TitleAsc') count++;
+                if (archivedCheck && archivedCheck.checked) count++;
+                mobileBadge.textContent = String(count);
+                mobileBadge.classList.toggle('d-none', count === 0);
+            }
+        }
+
+        function buildCatalogUrl(resetPage = true) {
+            const action = form.getAttribute('action') || '/Books';
+            const params = new URLSearchParams();
+            const q = queryInput ? queryInput.value.trim() : '';
+            const cat = categoryInput ? categoryInput.value.trim() : '';
+            const availEl = form.querySelector('input[name="availability"]:checked');
+            const avail = availEl ? availEl.value : '';
+            const sort = sortSelect ? sortSelect.value : '';
+            const archived = archivedCheck ? archivedCheck.checked : false;
+
+            if (q) params.set('query', q);
+            if (cat) params.set('category', cat);
+            if (avail) params.set('availability', avail);
+            if (sort && sort !== 'TitleAsc') params.set('sortBy', sort);
+            if (archived) params.set('includeArchived', 'true');
+            if (!resetPage) {
+                const currentParams = new URLSearchParams(window.location.search);
+                const page = currentParams.get('page');
+                if (page) params.set('page', page);
+            }
+
+            const qs = params.toString();
+            return qs ? `${action}?${qs}` : action;
+        }
+
+        function syncFormFromUrl(targetUrl) {
+            const parsed = new URL(targetUrl, window.location.origin);
+            const p = parsed.searchParams;
+
+            if (queryInput) queryInput.value = p.get('query') || '';
+            if (categoryInput) categoryInput.value = p.get('category') || '';
+
+            const avail = p.get('availability') || '';
+            form.querySelectorAll('input[name="availability"]').forEach((r) => {
+                r.checked = r.value.toLowerCase() === avail.toLowerCase();
+            });
+
+            if (sortSelect) {
+                sortSelect.value = p.get('sortBy') || 'TitleAsc';
+            }
+
+            if (archivedCheck) {
+                archivedCheck.checked = (p.get('includeArchived') || '').toLowerCase() === 'true';
+            }
+
+            updateClearBtnVisibility();
+            updateMobileControlsFromForm();
+        }
+
+        async function loadCatalogUrl(targetUrl, pushHistory = true) {
+            if (activeAbort) {
+                activeAbort.abort();
+            }
+            activeAbort = new AbortController();
+
+            const resultsEl = document.getElementById('catalogResultsRegion');
+            if (resultsEl) {
+                resultsEl.classList.add('lms-catalog-loading');
+                resultsEl.setAttribute('aria-busy', 'true');
+            }
+
+            try {
+                const response = await fetch(targetUrl, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                    signal: activeAbort.signal
+                });
+
+                if (!response.ok) {
+                    window.location.assign(targetUrl);
+                    return;
+                }
+
+                const html = await response.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const nextResults = doc.getElementById('catalogResultsRegion');
+                const nextChips = doc.getElementById('catalogChipsContainer');
+                const curChips = document.getElementById('catalogChipsContainer');
+
+                if (!nextResults || !resultsEl) {
+                    window.location.assign(targetUrl);
+                    return;
+                }
+
+                resultsEl.innerHTML = nextResults.innerHTML;
+                resultsEl.classList.remove('lms-catalog-loading');
+                resultsEl.removeAttribute('aria-busy');
+
+                if (nextChips && curChips) {
+                    curChips.innerHTML = nextChips.innerHTML;
+                    scrollActiveChipIntoView();
+                }
+
+                if (pushHistory) {
+                    window.history.pushState({ catalogUrl: targetUrl }, '', targetUrl);
+                }
+
+                initCoverImageFallbacks();
+            } catch (err) {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+                window.location.assign(targetUrl);
+            }
+        }
+
+        function scrollActiveChipIntoView() {
+            const activeChip = document.querySelector('.lms-category-chips-scroll .lms-category-chip.active');
+            if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+                activeChip.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+            }
+        }
+
+        function applyFormFiltersNow() {
+            updateMobileControlsFromForm();
+            const url = buildCatalogUrl(true);
+            loadCatalogUrl(url, true);
+        }
+
+        if (queryInput) {
+            queryInput.addEventListener('input', () => {
+                updateClearBtnVisibility();
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(applyFormFiltersNow, 320);
+            });
+        }
+
+        if (clearBtn && queryInput) {
+            clearBtn.addEventListener('click', () => {
+                clearTimeout(debounceTimer);
+                queryInput.value = '';
+                updateClearBtnVisibility();
+                queryInput.focus();
+                applyFormFiltersNow();
+            });
+        }
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            applyFormFiltersNow();
+        });
+
+        form.querySelectorAll('input[name="availability"]').forEach((radio) => {
+            radio.addEventListener('change', applyFormFiltersNow);
+        });
+
+        if (sortSelect) {
+            sortSelect.addEventListener('change', applyFormFiltersNow);
+        }
+
+        if (archivedCheck) {
+            archivedCheck.addEventListener('change', applyFormFiltersNow);
+        }
+
+        // Mobile offcanvas controls mirror into canonical form controls
+        document.querySelectorAll('[data-mobile-availability]').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                const target = form.querySelector(`input[name="availability"][value="${radio.value}"]`);
+                if (target) {
+                    target.checked = true;
+                    applyFormFiltersNow();
+                }
+            });
+        });
+
+        if (mobileSort && sortSelect) {
+            mobileSort.addEventListener('change', () => {
+                sortSelect.value = mobileSort.value;
+                applyFormFiltersNow();
+            });
+        }
+
+        if (mobileArchived && archivedCheck) {
+            mobileArchived.addEventListener('change', () => {
+                archivedCheck.checked = mobileArchived.checked;
+                applyFormFiltersNow();
+            });
+        }
+
+        // Intercept category chips, active filter tags, Clear all, and pagination links smoothly
+        document.addEventListener('click', (e) => {
+            const link = e.target.closest('a[data-catalog-chip], a[data-catalog-link]');
+            if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+                return;
+            }
+
+            const li = link.closest('.page-item');
+            if (li && li.classList.contains('disabled')) {
+                e.preventDefault();
+                return;
+            }
+
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            if (!href) return;
+
+            syncFormFromUrl(href);
+            loadCatalogUrl(href, true);
+        });
+
+        window.addEventListener('popstate', () => {
+            const currentUrl = window.location.pathname + window.location.search;
+            syncFormFromUrl(currentUrl);
+            loadCatalogUrl(currentUrl, false);
+        });
+
+        updateClearBtnVisibility();
+        updateMobileControlsFromForm();
+        scrollActiveChipIntoView();
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         updateToggleUi(getCurrentTheme());
         initTopBarTooltips();
@@ -483,6 +752,7 @@
         initFormLoadingStates();
         initAccessTypePriceToggles();
         initBookFormatAndDynamicResources();
+        initCatalogFilterToolbar();
         initNotifications();
     });
 })();
