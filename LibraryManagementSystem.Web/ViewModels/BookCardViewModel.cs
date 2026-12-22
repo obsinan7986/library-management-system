@@ -26,6 +26,8 @@ public sealed class BookCardViewModel
 
     public string ShelfLocation { get; set; } = string.Empty;
 
+    public Models.BookFormat Format { get; set; } = Models.BookFormat.Physical;
+
     public string Summary { get; set; } = string.Empty;
 
     public string CoverAccent { get; set; } = "#172C49";

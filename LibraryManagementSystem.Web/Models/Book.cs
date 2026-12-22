@@ -3,6 +3,13 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace LibraryManagementSystem.Web.Models;
 
+public enum BookFormat
+{
+    Physical = 0,
+    DigitalOnly = 1,
+    Both = 2
+}
+
 /// <summary>
 /// Represents a book in the library catalog with copy-count and archival invariants.
 /// </summary>
@@ -33,6 +40,9 @@ public class Book
     public int AvailableCopies { get; set; }
 
     public int HeldCopies { get; set; }
+
+    [BsonRepresentation(BsonType.String)]
+    public BookFormat Format { get; set; } = BookFormat.Physical;
 
     public string? CoverImagePath { get; set; }
 

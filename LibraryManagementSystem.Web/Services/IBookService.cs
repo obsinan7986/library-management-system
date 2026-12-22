@@ -12,7 +12,8 @@ public sealed record BookUpsertInput(
     int PublicationYear,
     string? ShelfLocation,
     int TotalCopies,
-    string? CoverImagePath = null);
+    string? CoverImagePath = null,
+    BookFormat Format = BookFormat.Physical);
 
 public interface IBookService
 {

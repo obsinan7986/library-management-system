@@ -504,6 +504,7 @@ public class BooksController : Controller
         bool rightsConfirmed = false,
         DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
         decimal? priceKes = null,
+        string? returnTo = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -526,7 +527,7 @@ public class BooksController : Controller
             ? $"Uploaded digital file '{result.Data!.Title}'."
             : result.ErrorMessage ?? "Unable to upload digital file.";
 
-        return RedirectToAction(nameof(Details), new { id = bookId });
+        return RedirectAfterResourceMutation(bookId, returnTo);
     }
 
     [HttpPost]
@@ -541,6 +542,7 @@ public class BooksController : Controller
         bool rightsConfirmed = false,
         DigitalResourceAccessType? accessType = null,
         decimal? priceKes = null,
+        string? returnTo = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -563,7 +565,7 @@ public class BooksController : Controller
             ? $"Replaced file for '{result.Data!.Title}'."
             : result.ErrorMessage ?? "Unable to replace digital file.";
 
-        return RedirectToAction(nameof(Details), new { id = bookId });
+        return RedirectAfterResourceMutation(bookId, returnTo);
     }
 
     [HttpPost]
@@ -575,6 +577,7 @@ public class BooksController : Controller
         string? url,
         DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
         decimal? priceKes = null,
+        string? returnTo = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -596,7 +599,7 @@ public class BooksController : Controller
             ? $"Added online link '{result.Data!.Title}'."
             : result.ErrorMessage ?? "Unable to add online link.";
 
-        return RedirectToAction(nameof(Details), new { id = bookId });
+        return RedirectAfterResourceMutation(bookId, returnTo);
     }
 
     [HttpPost]
@@ -605,6 +608,7 @@ public class BooksController : Controller
     public async Task<IActionResult> RemoveResource(
         string bookId,
         string resourceId,
+        string? returnTo = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -623,7 +627,14 @@ public class BooksController : Controller
             ? "Digital resource removed."
             : result.ErrorMessage ?? "Unable to remove digital resource.";
 
-        return RedirectToAction(nameof(Details), new { id = bookId });
+        return RedirectAfterResourceMutation(bookId, returnTo);
+    }
+
+    private IActionResult RedirectAfterResourceMutation(string bookId, string? returnTo)
+    {
+        return string.Equals(returnTo, "edit", StringComparison.OrdinalIgnoreCase)
+            ? RedirectToAction(nameof(Edit), new { id = bookId })
+            : RedirectToAction(nameof(Details), new { id = bookId });
     }
 
     [HttpGet]
@@ -631,6 +642,7 @@ public class BooksController : Controller
     public async Task<IActionResult> Create(CancellationToken cancellationToken = default)
     {
         var model = new BookFormViewModel();
+        EnsureDefaultPendingRows(model);
         await PopulateCategoryOptionsAsync(model, null, cancellationToken);
         return View(model);
     }
@@ -638,10 +650,24 @@ public class BooksController : Controller
     [HttpPost]
     [Authorize(Roles = $"{nameof(UserRole.Librarian)},{nameof(UserRole.Admin)}")]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(104_857_600)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600, ValueCountLimit = 4096)]
     public async Task<IActionResult> Create(BookFormViewModel model, CancellationToken cancellationToken)
     {
+        NormalizeDigitalOnlyFields(model);
+        if (model.Format != BookFormat.DigitalOnly && model.TotalCopies < 1)
+        {
+            ModelState.AddModelError(nameof(model.TotalCopies), "Total copies must be at least 1 for Physical or Both format books.");
+        }
+
+        if (ModelState.IsValid)
+        {
+            await ValidatePendingDigitalInputsAsync(model, cancellationToken);
+        }
+
         if (!ModelState.IsValid)
         {
+            EnsureDefaultPendingRows(model);
             await PopulateCategoryOptionsAsync(model, null, cancellationToken);
             return View(model);
         }
@@ -653,6 +679,7 @@ public class BooksController : Controller
             if (!coverResult.Succeeded)
             {
                 ModelState.AddModelError(nameof(model.CoverImage), coverResult.ErrorMessage ?? "Invalid cover image.");
+                EnsureDefaultPendingRows(model);
                 await PopulateCategoryOptionsAsync(model, null, cancellationToken);
                 return View(model);
             }
@@ -670,7 +697,8 @@ public class BooksController : Controller
             model.PublicationYear,
             model.ShelfLocation,
             model.TotalCopies,
-            uploadedCoverPath);
+            uploadedCoverPath,
+            model.Format);
 
         var result = await _bookService.CreateBookAsync(input, actingUserId, cancellationToken);
         if (!result.Succeeded || result.Data is null)
@@ -682,11 +710,21 @@ public class BooksController : Controller
                 Title = "Could Not Add Book",
                 Message = result.ErrorMessage ?? "Unable to save book."
             };
+            EnsureDefaultPendingRows(model);
             await PopulateCategoryOptionsAsync(model, null, cancellationToken);
             return View(model);
         }
 
-        TempData["BookSuccess"] = $"Added '{result.Data.Title}' to the catalog.";
+        var digitalWarnings = await PersistPendingDigitalResourcesAsync(result.Data.Id, model, actingUserId, cancellationToken);
+        if (digitalWarnings.Count > 0)
+        {
+            TempData["BookError"] = $"Book created, but some digital resources could not be saved: {string.Join(" ", digitalWarnings)}";
+        }
+        else
+        {
+            TempData["BookSuccess"] = $"Added '{result.Data.Title}' to the catalog.";
+        }
+
         return RedirectToAction(nameof(Details), new { id = result.Data.Id });
     }
 
@@ -709,14 +747,18 @@ public class BooksController : Controller
             Category = book.Category,
             Description = book.Summary,
             PublicationYear = book.PublishedYear,
+            Format = book.Format,
             ShelfLocation = book.ShelfLocation,
             TotalCopies = book.TotalCopies,
             AvailableCopies = book.AvailableCopies,
             HeldCopies = book.HeldCopies,
             ExistingCoverImagePath = _coverImageService.ResolveEffectiveCoverPath(book.CoverImagePath),
-            IsArchived = book.IsArchived
+            IsArchived = book.IsArchived,
+            Notice = ReadTempNotice()
         };
 
+        EnsureDefaultPendingRows(model);
+        await PopulateExistingResourcesAsync(model, book.Id, cancellationToken);
         await PopulateCategoryOptionsAsync(model, book.Category, cancellationToken);
         return View(model);
     }
@@ -724,6 +766,8 @@ public class BooksController : Controller
     [HttpPost]
     [Authorize(Roles = $"{nameof(UserRole.Librarian)},{nameof(UserRole.Admin)}")]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(104_857_600)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600, ValueCountLimit = 4096)]
     public async Task<IActionResult> Edit(string id, BookFormViewModel model, CancellationToken cancellationToken)
     {
         var existing = await _bookService.GetByIdAsync(id, cancellationToken);
@@ -738,8 +782,17 @@ public class BooksController : Controller
         model.ExistingCoverImagePath = existing.CoverImagePath;
         model.IsArchived = existing.IsArchived;
 
+        NormalizeDigitalOnlyFields(model);
+
+        if (ModelState.IsValid)
+        {
+            await ValidatePendingDigitalInputsAsync(model, cancellationToken);
+        }
+
         if (!ModelState.IsValid)
         {
+            EnsureDefaultPendingRows(model);
+            await PopulateExistingResourcesAsync(model, existing.Id, cancellationToken);
             await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
             return View(model);
         }
@@ -751,6 +804,8 @@ public class BooksController : Controller
             if (!coverResult.Succeeded)
             {
                 ModelState.AddModelError(nameof(model.CoverImage), coverResult.ErrorMessage ?? "Invalid cover image.");
+                EnsureDefaultPendingRows(model);
+                await PopulateExistingResourcesAsync(model, existing.Id, cancellationToken);
                 await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
                 return View(model);
             }
@@ -768,7 +823,8 @@ public class BooksController : Controller
             model.PublicationYear,
             model.ShelfLocation,
             model.TotalCopies,
-            newCoverPath);
+            newCoverPath,
+            model.Format);
 
         var oldCoverPath = existing.CoverImagePath;
         var result = await _bookService.UpdateBookAsync(id, input, actingUserId, cancellationToken);
@@ -781,6 +837,8 @@ public class BooksController : Controller
                 Title = "Could Not Update Book",
                 Message = result.ErrorMessage ?? "Unable to update book."
             };
+            EnsureDefaultPendingRows(model);
+            await PopulateExistingResourcesAsync(model, existing.Id, cancellationToken);
             await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
             return View(model);
         }
@@ -791,7 +849,20 @@ public class BooksController : Controller
             _coverImageService.DeleteCoverIfUploaded(oldCoverPath);
         }
 
-        TempData["BookSuccess"] = $"Updated '{result.Data.Title}' ({result.Data.AvailableCopies}/{result.Data.TotalCopies} available).";
+        var digitalWarnings = await PersistPendingDigitalResourcesAsync(result.Data.Id, model, actingUserId, cancellationToken);
+        if (digitalWarnings.Count > 0)
+        {
+            TempData["BookError"] = $"Book updated, but some digital resources could not be saved: {string.Join(" ", digitalWarnings)}";
+        }
+        else if (result.Data.Format == BookFormat.DigitalOnly)
+        {
+            TempData["BookSuccess"] = $"Updated digital edition '{result.Data.Title}'.";
+        }
+        else
+        {
+            TempData["BookSuccess"] = $"Updated '{result.Data.Title}' ({result.Data.AvailableCopies}/{result.Data.TotalCopies} available).";
+        }
+
         return RedirectToAction(nameof(Details), new { id = result.Data.Id });
     }
 
@@ -868,6 +939,7 @@ public class BooksController : Controller
             AvailableCopies = book.AvailableCopies,
             HeldCopies = book.HeldCopies,
             ShelfLocation = book.ShelfLocation,
+            Format = book.Format,
             Summary = book.Summary,
             CoverImagePath = _coverImageService.ResolveEffectiveCoverPath(book.CoverImagePath),
             FallbackCoverPath = ICoverImageService.DefaultCoverPath,
@@ -946,5 +1018,186 @@ public class BooksController : Controller
         }
 
         model.CategoryOptions = options;
+    }
+
+    private void NormalizeDigitalOnlyFields(BookFormViewModel model)
+    {
+        if (model.Format == BookFormat.DigitalOnly)
+        {
+            ModelState.Remove(nameof(model.TotalCopies));
+            ModelState.Remove(nameof(model.ShelfLocation));
+            model.TotalCopies = 0;
+            model.ShelfLocation = string.Empty;
+        }
+    }
+
+    private static void EnsureDefaultPendingRows(BookFormViewModel model)
+    {
+        if (model.NewDigitalFiles.Count == 0)
+        {
+            model.NewDigitalFiles.Add(new PendingDigitalFileInputViewModel());
+        }
+
+        if (model.NewDigitalLinks.Count == 0)
+        {
+            model.NewDigitalLinks.Add(new PendingDigitalLinkInputViewModel());
+        }
+    }
+
+    private async Task PopulateExistingResourcesAsync(
+        BookFormViewModel model,
+        string bookId,
+        CancellationToken cancellationToken)
+    {
+        if (_digitalResourceService is null)
+        {
+            model.ExistingResources = Array.Empty<DigitalResourceViewModel>();
+            return;
+        }
+
+        var existing = await _digitalResourceService.GetForBookAsync(bookId, cancellationToken);
+        model.ExistingResources = existing.Select(MapToResourceViewModel).ToList();
+    }
+
+    private async Task ValidatePendingDigitalInputsAsync(
+        BookFormViewModel model,
+        CancellationToken cancellationToken)
+    {
+        if (_digitalResourceService is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < model.NewDigitalFiles.Count; i++)
+        {
+            var row = model.NewDigitalFiles[i];
+            var hasFiles = row.Files is { Count: > 0 } && row.Files.Any(f => f is not null);
+            if (!hasFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(row.Title))
+                {
+                    ModelState.AddModelError($"NewDigitalFiles[{i}].Files", "Please choose a file (PDF, DOC, DOCX, PPT, PPTX) or clear the title.");
+                }
+                continue;
+            }
+
+            foreach (var file in row.Files.Where(f => f is not null))
+            {
+                var fileTitle = ResolvePendingFileTitle(row.Title, file, row.Files.Count);
+                var validation = await _digitalResourceService.ValidateNewFileAsync(
+                    fileTitle,
+                    file,
+                    row.RightsConfirmed,
+                    row.AccessType,
+                    row.PriceKes,
+                    cancellationToken);
+
+                if (!validation.Succeeded)
+                {
+                    ModelState.AddModelError($"NewDigitalFiles[{i}].Files", validation.ErrorMessage ?? "Invalid digital file.");
+                    break;
+                }
+            }
+        }
+
+        for (var i = 0; i < model.NewDigitalLinks.Count; i++)
+        {
+            var row = model.NewDigitalLinks[i];
+            var hasAny = !string.IsNullOrWhiteSpace(row.Title) || !string.IsNullOrWhiteSpace(row.Url);
+            if (!hasAny)
+            {
+                continue;
+            }
+
+            var validation = _digitalResourceService.ValidateNewLink(
+                row.Title,
+                row.Url,
+                row.AccessType,
+                row.PriceKes);
+
+            if (!validation.Succeeded)
+            {
+                ModelState.AddModelError($"NewDigitalLinks[{i}].Url", validation.ErrorMessage ?? "Invalid online link.");
+            }
+        }
+    }
+
+    private async Task<List<string>> PersistPendingDigitalResourcesAsync(
+        string bookId,
+        BookFormViewModel model,
+        string actingUserId,
+        CancellationToken cancellationToken)
+    {
+        var errors = new List<string>();
+        if (_digitalResourceService is null)
+        {
+            return errors;
+        }
+
+        foreach (var row in model.NewDigitalFiles)
+        {
+            if (row.Files is not { Count: > 0 })
+            {
+                continue;
+            }
+
+            var nonNullFiles = row.Files.Where(f => f is not null).ToList();
+            foreach (var file in nonNullFiles)
+            {
+                var fileTitle = ResolvePendingFileTitle(row.Title, file, nonNullFiles.Count);
+                var res = await _digitalResourceService.AddFileAsync(
+                    bookId,
+                    fileTitle,
+                    file,
+                    row.RightsConfirmed,
+                    actingUserId,
+                    row.AccessType,
+                    row.PriceKes,
+                    cancellationToken);
+
+                if (!res.Succeeded)
+                {
+                    errors.Add(res.ErrorMessage ?? $"Failed to upload '{file.FileName}'.");
+                }
+            }
+        }
+
+        foreach (var row in model.NewDigitalLinks)
+        {
+            if (string.IsNullOrWhiteSpace(row.Title) && string.IsNullOrWhiteSpace(row.Url))
+            {
+                continue;
+            }
+
+            var res = await _digitalResourceService.AddLinkAsync(
+                bookId,
+                row.Title,
+                row.Url,
+                actingUserId,
+                row.AccessType,
+                row.PriceKes,
+                cancellationToken);
+
+            if (!res.Succeeded)
+            {
+                errors.Add(res.ErrorMessage ?? $"Failed to add link '{row.Title}'.");
+            }
+        }
+
+        return errors;
+    }
+
+    private static string ResolvePendingFileTitle(string? groupTitle, IFormFile file, int filesInRow)
+    {
+        var baseName = Path.GetFileNameWithoutExtension(file.FileName);
+        if (string.IsNullOrWhiteSpace(groupTitle))
+        {
+            return baseName;
+        }
+
+        var trimmed = groupTitle.Trim();
+        return filesInRow > 1 && !string.IsNullOrWhiteSpace(baseName)
+            ? $"{trimmed} ({baseName})"
+            : trimmed;
     }
 }

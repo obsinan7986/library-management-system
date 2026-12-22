@@ -52,6 +52,68 @@ public sealed class DigitalResourceService : IDigitalResourceService
         return _resourceRepository.GetByBookIdAsync(bookId, cancellationToken);
     }
 
+    public async Task<ServiceResult<bool>> ValidateNewFileAsync(
+        string? title,
+        IFormFile? file,
+        bool rightsConfirmed,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!rightsConfirmed)
+        {
+            return ServiceResult<bool>.Fail("You must confirm that the library has the right to share this file.");
+        }
+
+        var accessError = ValidateAccessPricing(accessType, priceKes, out _);
+        if (accessError is not null)
+        {
+            return ServiceResult<bool>.Fail(accessError);
+        }
+
+        var validated = await ValidateAndInspectFileAsync(file, cancellationToken);
+        if (!validated.Succeeded || validated.Data is null)
+        {
+            return ServiceResult<bool>.Fail(validated.ErrorMessage ?? "Invalid digital file.");
+        }
+
+        await using var uploadStream = validated.Data.Stream;
+        var cleanTitle = NormalizeTitle(title, Path.GetFileNameWithoutExtension(validated.Data.SafeFileName));
+        if (cleanTitle.Length < 2 || cleanTitle.Length > 150)
+        {
+            return ServiceResult<bool>.Fail("Resource title must be between 2 and 150 characters.");
+        }
+
+        return ServiceResult<bool>.Success(true);
+    }
+
+    public ServiceResult<bool> ValidateNewLink(
+        string? title,
+        string? url,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null)
+    {
+        var cleanTitle = (title ?? string.Empty).Trim();
+        if (cleanTitle.Length < 2 || cleanTitle.Length > 150)
+        {
+            return ServiceResult<bool>.Fail("Link title must be between 2 and 150 characters.");
+        }
+
+        var cleanUrl = (url ?? string.Empty).Trim();
+        if (!TryValidateHttpUrl(cleanUrl, out _))
+        {
+            return ServiceResult<bool>.Fail("Only valid http:// or https:// online links are allowed.");
+        }
+
+        var accessError = ValidateAccessPricing(accessType, priceKes, out _);
+        if (accessError is not null)
+        {
+            return ServiceResult<bool>.Fail(accessError);
+        }
+
+        return ServiceResult<bool>.Success(true);
+    }
+
     public async Task<ServiceResult<DigitalResource>> AddFileAsync(
         string bookId,
         string? title,

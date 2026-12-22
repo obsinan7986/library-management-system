@@ -310,29 +310,161 @@
         });
     }
 
-    function initAccessTypePriceToggles() {
-        document.querySelectorAll('[data-access-type-select]').forEach((selectEl) => {
-            const targetId = selectEl.getAttribute('data-access-type-select');
-            const target = targetId ? document.getElementById(targetId) : null;
-            if (!target) {
-                return;
-            }
+    function bindAccessPriceToggle(selectEl) {
+        if (!selectEl || selectEl.dataset.accessBound === '1') {
+            return;
+        }
 
-            const priceInput = target.querySelector('input[type="number"]');
-            const sync = () => {
-                const isPaid = selectEl.value === 'Paid';
-                target.classList.toggle('d-none', !isPaid);
-                if (priceInput) {
-                    priceInput.required = isPaid;
-                    if (!isPaid) {
-                        priceInput.value = '';
+        const targetId = selectEl.getAttribute('data-access-type-select');
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (!target) {
+            return;
+        }
+
+        selectEl.dataset.accessBound = '1';
+        const priceInput = target.querySelector('input[type="number"]');
+        const sync = () => {
+            const isPaid = selectEl.value === 'Paid';
+            target.classList.toggle('d-none', !isPaid);
+            if (priceInput) {
+                priceInput.required = isPaid;
+                if (!isPaid) {
+                    priceInput.value = '';
+                }
+            }
+        };
+
+        selectEl.addEventListener('change', sync);
+        sync();
+    }
+
+    function initAccessTypePriceToggles() {
+        document.querySelectorAll('[data-access-type-select]').forEach(bindAccessPriceToggle);
+    }
+
+    function initBookFormatAndDynamicResources() {
+        const formatSelect = document.getElementById('bookFormatSelect');
+        const shelfWrap = document.getElementById('shelfLocationField');
+        const copiesWrap = document.getElementById('totalCopiesField');
+        const copiesInput = document.getElementById('totalCopiesInput');
+
+        if (formatSelect && shelfWrap && copiesWrap) {
+            const syncFormat = () => {
+                const isDigitalOnly = formatSelect.value === 'DigitalOnly';
+                shelfWrap.classList.toggle('d-none', isDigitalOnly);
+                copiesWrap.classList.toggle('d-none', isDigitalOnly);
+                if (copiesInput) {
+                    copiesInput.required = !isDigitalOnly;
+                    if (isDigitalOnly) {
+                        copiesInput.value = '0';
+                    } else if (copiesInput.value === '' || copiesInput.value === '0') {
+                        copiesInput.value = '1';
                     }
                 }
             };
 
-            selectEl.addEventListener('change', sync);
-            sync();
-        });
+            formatSelect.addEventListener('change', syncFormat);
+            syncFormat();
+        }
+
+        const filesList = document.getElementById('pendingDigitalFilesList');
+        const addFileBtn = document.getElementById('addPendingFileBtn');
+        const linksList = document.getElementById('pendingDigitalLinksList');
+        const addLinkBtn = document.getElementById('addPendingLinkBtn');
+
+        function reindexRows(container, prefix, selector) {
+            if (!container) return;
+            const rows = container.querySelectorAll(selector);
+            rows.forEach((row, idx) => {
+                row.setAttribute('data-row-index', String(idx));
+                row.querySelectorAll('[name]').forEach((el) => {
+                    el.name = el.name.replace(new RegExp(`^${prefix}\\[\\d+\\]`), `${prefix}[${idx}]`);
+                });
+                row.querySelectorAll('[id]').forEach((el) => {
+                    if (el.id.startsWith(`${prefix}_`)) {
+                        el.id = el.id.replace(new RegExp(`^${prefix}_\\d+__`), `${prefix}_${idx}__`);
+                    }
+                    if (el.id.startsWith('pendingFilePriceGroup_') || el.id.startsWith('pendingLinkPriceGroup_')) {
+                        const groupPrefix = prefix === 'NewDigitalFiles' ? 'pendingFilePriceGroup_' : 'pendingLinkPriceGroup_';
+                        el.id = `${groupPrefix}${idx}`;
+                    }
+                });
+                row.querySelectorAll('label[for]').forEach((lbl) => {
+                    const f = lbl.getAttribute('for');
+                    if (f && f.startsWith(`${prefix}_`)) {
+                        lbl.setAttribute('for', f.replace(new RegExp(`^${prefix}_\\d+__`), `${prefix}_${idx}__`));
+                    }
+                });
+                row.querySelectorAll('[data-access-type-select]').forEach((sel) => {
+                    const groupPrefix = prefix === 'NewDigitalFiles' ? 'pendingFilePriceGroup_' : 'pendingLinkPriceGroup_';
+                    sel.setAttribute('data-access-type-select', `${groupPrefix}${idx}`);
+                    sel.dataset.accessBound = '';
+                    bindAccessPriceToggle(sel);
+                });
+            });
+        }
+
+        function attachRowHandlers(container, prefix, selector) {
+            if (!container) return;
+            container.addEventListener('click', (e) => {
+                const btn = e.target.closest('.remove-pending-row-btn');
+                if (!btn) return;
+                const rows = container.querySelectorAll(selector);
+                const row = btn.closest(selector);
+                if (!row) return;
+                if (rows.length <= 1) {
+                    row.querySelectorAll('input').forEach((inp) => {
+                        if (inp.type === 'checkbox') inp.checked = false;
+                        else inp.value = '';
+                    });
+                    const sel = row.querySelector('select');
+                    if (sel) {
+                        sel.value = 'BorrowToRead';
+                        sel.dispatchEvent(new Event('change'));
+                    }
+                    return;
+                }
+                row.remove();
+                reindexRows(container, prefix, selector);
+            });
+        }
+
+        if (addFileBtn && filesList) {
+            attachRowHandlers(filesList, 'NewDigitalFiles', '.pending-file-row');
+            addFileBtn.addEventListener('click', () => {
+                const template = filesList.querySelector('.pending-file-row');
+                if (!template) return;
+                const clone = template.cloneNode(true);
+                clone.querySelectorAll('input').forEach((inp) => {
+                    if (inp.type === 'checkbox') inp.checked = false;
+                    else inp.value = '';
+                });
+                const sel = clone.querySelector('select');
+                if (sel) {
+                    sel.value = 'BorrowToRead';
+                    sel.dataset.accessBound = '';
+                }
+                filesList.appendChild(clone);
+                reindexRows(filesList, 'NewDigitalFiles', '.pending-file-row');
+            });
+        }
+
+        if (addLinkBtn && linksList) {
+            attachRowHandlers(linksList, 'NewDigitalLinks', '.pending-link-row');
+            addLinkBtn.addEventListener('click', () => {
+                const template = linksList.querySelector('.pending-link-row');
+                if (!template) return;
+                const clone = template.cloneNode(true);
+                clone.querySelectorAll('input').forEach((inp) => { inp.value = ''; });
+                const sel = clone.querySelector('select');
+                if (sel) {
+                    sel.value = 'BorrowToRead';
+                    sel.dataset.accessBound = '';
+                }
+                linksList.appendChild(clone);
+                reindexRows(linksList, 'NewDigitalLinks', '.pending-link-row');
+            });
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -350,6 +482,7 @@
         initCoverImageFallbacks();
         initFormLoadingStates();
         initAccessTypePriceToggles();
+        initBookFormatAndDynamicResources();
         initNotifications();
     });
 })();

@@ -84,6 +84,20 @@ public interface IDigitalResourceService
         string actingUserId,
         CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<bool>> ValidateNewFileAsync(
+        string? title,
+        IFormFile? file,
+        bool rightsConfirmed,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(ServiceResult<bool>.Success(true));
+
+    ServiceResult<bool> ValidateNewLink(
+        string? title,
+        string? url,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null) => ServiceResult<bool>.Success(true);
+
     Task<ServiceResult<DigitalResourceDownload>> PrepareDownloadAsync(
         string bookId,
         string resourceId,

@@ -1,3 +1,4 @@
+@using LibraryManagementSystem.Web.Models
 @model BookFormViewModel
 @{
     ViewData["Title"] = "Edit Book";
@@ -13,7 +14,7 @@
             <partial name="_AlertBanner" model="Model.Notice" />
         }
 
-        <div class="lms-card p-4 p-md-5">
+        <div class="lms-card p-4 p-md-5 mb-4">
             <div class="row g-4 align-items-center mb-4">
                 <div class="col-auto">
                     <img src="@Model.EffectiveCoverPath"
@@ -25,9 +26,18 @@
                     <span class="badge rounded-pill text-bg-primary mb-2">Edit Catalog Entry</span>
                     <h1 class="h3 fw-bold mb-1">@Model.Title</h1>
                     <p class="small text-muted-accessible mb-0">
-                        Currently available: <strong>@Model.AvailableCopies</strong> of <strong>@Model.TotalCopies</strong>
-                        (@activeLoans active loan@(activeLoans == 1 ? "" : "s"), @Model.HeldCopies held for reservations).
-                        Adding copies automatically notifies waiting students in FIFO order.
+                        @if (Model.Format == BookFormat.DigitalOnly)
+                        {
+                            <span>Digital-only catalog entry (no physical shelf copies tracked).</span>
+                        }
+                        else
+                        {
+                            <span>
+                                Currently available: <strong>@Model.AvailableCopies</strong> of <strong>@Model.TotalCopies</strong>
+                                (@activeLoans active loan@(activeLoans == 1 ? "" : "s"), @Model.HeldCopies held for reservations).
+                                Adding copies automatically notifies waiting students in FIFO order.
+                            </span>
+                        }
                     </p>
                 </div>
             </div>
@@ -37,11 +47,124 @@
 
                 <div class="d-flex flex-wrap gap-2 mt-4">
                     <button type="submit" class="btn btn-primary px-4">Save Changes</button>
-                    <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.Id" asp-fragment="digital-resources" class="btn btn-outline-primary">Manage Digital Resources</a>
-                    <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Cancel</a>
+                    <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Back to Details</a>
                 </div>
             </form>
         </div>
+
+        <section id="digital-resources" class="lms-card p-4 p-md-5">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
+                <div>
+                    <h2 class="h5 fw-bold mb-1">Existing Digital Resources</h2>
+                    <p class="small text-muted-accessible mb-0">
+                        Replace uploaded files in GridFS or remove existing files and online links attached to this book.
+                    </p>
+                </div>
+                <span class="badge rounded-pill text-bg-primary">@Model.ExistingResources.Count resource(s)</span>
+            </div>
+
+            @if (Model.ExistingResources.Count == 0)
+            {
+                <div class="p-4 text-center border rounded-3 text-muted-accessible small">
+                    No existing digital files or online links are attached yet. Add new ones in the form above.
+                </div>
+            }
+            else
+            {
+                <div class="list-group">
+                    @foreach (var res in Model.ExistingResources)
+                    {
+                        <div class="list-group-item p-3 p-md-4">
+                            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="badge text-bg-primary">@res.ExtensionLabel</span>
+                                        <span class="fw-bold">@res.Title</span>
+                                        <span class="badge rounded-pill @res.AccessBadgeClass">@res.AccessLabel</span>
+                                    </div>
+                                    <div class="small text-muted-accessible">
+                                        @if (res.Kind == DigitalResourceKind.File)
+                                        {
+                                            <span>GridFS File · Size: @res.FormattedSize · Added @res.CreatedAtEat</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Online Link · Added @res.CreatedAtEat</span>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                                    @if (res.Kind == DigitalResourceKind.Link && !string.IsNullOrWhiteSpace(res.Url))
+                                    {
+                                        <a href="@res.Url"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="btn btn-outline-primary btn-sm">
+                                            Open Link
+                                        </a>
+                                    }
+
+                                    <form asp-controller="Books"
+                                          asp-action="RemoveResource"
+                                          method="post"
+                                          class="d-inline"
+                                          data-confirm-message="Remove this digital resource permanently?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="bookId" value="@Model.Id" />
+                                        <input type="hidden" name="resourceId" value="@res.Id" />
+                                        <input type="hidden" name="returnTo" value="edit" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            @if (res.Kind == DigitalResourceKind.File)
+                            {
+                                <form asp-controller="Books"
+                                      asp-action="ReplaceResourceFile"
+                                      method="post"
+                                      enctype="multipart/form-data"
+                                      class="mt-3 pt-3 border-top"
+                                      data-confirm-message="Replace this file in GridFS?">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="bookId" value="@Model.Id" />
+                                    <input type="hidden" name="resourceId" value="@res.Id" />
+                                    <input type="hidden" name="returnTo" value="edit" />
+                                    <div class="row g-2 align-items-center">
+                                        <div class="col-12 col-md-5">
+                                            <label for="edit-replace-file-@res.Id" class="visually-hidden">Replacement file for @res.Title</label>
+                                            <input id="edit-replace-file-@res.Id"
+                                                   name="resourceFile"
+                                                   type="file"
+                                                   required
+                                                   accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                                   class="form-control form-control-sm" />
+                                        </div>
+                                        <div class="col-12 col-md-5">
+                                            <div class="form-check mb-0 small">
+                                                <input id="edit-replace-rights-@res.Id"
+                                                       name="rightsConfirmed"
+                                                       value="true"
+                                                       type="checkbox"
+                                                       required
+                                                       class="form-check-input" />
+                                                <label for="edit-replace-rights-@res.Id" class="form-check-label">
+                                                    The library has the right to share this file
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-2 d-grid">
+                                            <button type="submit" class="btn btn-outline-primary btn-sm">Replace</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
     </div>
 </div>
 

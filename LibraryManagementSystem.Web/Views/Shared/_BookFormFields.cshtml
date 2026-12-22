@@ -1,3 +1,4 @@
+@using LibraryManagementSystem.Web.Models
 @model BookFormViewModel
 
 <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
@@ -27,7 +28,7 @@
         <span asp-validation-for="Isbn" class="text-danger small"></span>
     </div>
 
-    <div class="col-12 col-md-5">
+    <div class="col-12 col-md-4">
         <div class="d-flex align-items-center justify-content-between gap-2">
             <label asp-for="Category" class="form-label fw-medium mb-1"></label>
             <a asp-controller="Categories" asp-action="Manage" class="small text-decoration-none">Manage Categories</a>
@@ -38,15 +39,25 @@
         <span asp-validation-for="Category" class="text-danger small"></span>
     </div>
 
-    <div class="col-12 col-md-4">
+    <div class="col-12 col-md-3">
+        <label asp-for="Format" class="form-label fw-medium"></label>
+        <select asp-for="Format" id="bookFormatSelect" class="form-select">
+            <option value="@BookFormat.Physical">Physical</option>
+            <option value="@BookFormat.DigitalOnly">Digital only</option>
+            <option value="@BookFormat.Both">Both</option>
+        </select>
+        <span asp-validation-for="Format" class="text-danger small"></span>
+    </div>
+
+    <div id="shelfLocationField" class="col-12 col-md-3 @(Model.Format == BookFormat.DigitalOnly ? "d-none" : "")">
         <label asp-for="ShelfLocation" class="form-label fw-medium"></label>
         <input asp-for="ShelfLocation" class="form-control" placeholder="Floor 2 · Aisle B4" />
         <span asp-validation-for="ShelfLocation" class="text-danger small"></span>
     </div>
 
-    <div class="col-12 col-md-3">
+    <div id="totalCopiesField" class="col-12 col-md-2 @(Model.Format == BookFormat.DigitalOnly ? "d-none" : "")">
         <label asp-for="TotalCopies" class="form-label fw-medium"></label>
-        <input asp-for="TotalCopies" type="number" min="0" class="form-control" />
+        <input asp-for="TotalCopies" id="totalCopiesInput" type="number" min="0" class="form-control" />
         <span asp-validation-for="TotalCopies" class="text-danger small"></span>
     </div>
 
@@ -61,5 +72,186 @@
         <input asp-for="CoverImage" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" class="form-control" />
         <div class="form-text">Optional. JPG or PNG only, maximum 2 MB. Leave blank to keep the current or default cover.</div>
         <span asp-validation-for="CoverImage" class="text-danger small d-block"></span>
+    </div>
+
+    <div class="col-12 mt-2">
+        <div class="border rounded-3 p-3 p-md-4 bg-body-tertiary">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-1">Digital Files and Links <span class="badge text-bg-secondary ms-1">Optional</span></h2>
+                    <p class="small text-muted-accessible mb-0">
+                        Upload study files (PDF, DOC, DOCX, PPT, PPTX — max 20 MB each, stored safely in GridFS with randomized names) or attach official http/https links.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="small text-uppercase fw-bold text-muted-accessible mb-0">Digital Files</h3>
+                    <button type="button" id="addPendingFileBtn" class="btn btn-outline-primary btn-sm">
+                        + Add another file
+                    </button>
+                </div>
+
+                <div id="pendingDigitalFilesList" class="d-flex flex-column gap-3">
+                    @{
+                        var fileRows = Model.NewDigitalFiles.Count > 0
+                            ? Model.NewDigitalFiles
+                            : [new PendingDigitalFileInputViewModel()];
+                    }
+                    @for (var i = 0; i < fileRows.Count; i++)
+                    {
+                        var fileRow = fileRows[i];
+                        var fileErrKey = $"NewDigitalFiles[{i}].Files";
+                        var priceGroupId = $"pendingFilePriceGroup_{i}";
+                        <div class="border rounded-3 p-3 bg-body pending-file-row" data-row-index="@i">
+                            <div class="row g-2 align-items-start">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small fw-medium" for="NewDigitalFiles_@(i)__Title">Title</label>
+                                    <input id="NewDigitalFiles_@(i)__Title"
+                                           name="NewDigitalFiles[@i].Title"
+                                           value="@fileRow.Title"
+                                           type="text"
+                                           maxlength="150"
+                                           class="form-control form-control-sm"
+                                           placeholder="e.g., Chapter 1 Slides (optional for multi-file)" />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small fw-medium" for="NewDigitalFiles_@(i)__Files">Files (multiple allowed)</label>
+                                    <input id="NewDigitalFiles_@(i)__Files"
+                                           name="NewDigitalFiles[@i].Files"
+                                           type="file"
+                                           multiple
+                                           accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                           class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-12 col-sm-6 col-md-2">
+                                    <label class="form-label small fw-medium" for="NewDigitalFiles_@(i)__AccessType">Access Type</label>
+                                    <select id="NewDigitalFiles_@(i)__AccessType"
+                                            name="NewDigitalFiles[@i].AccessType"
+                                            class="form-select form-select-sm"
+                                            data-access-type-select="@priceGroupId">
+                                        <option value="BorrowToRead" selected="@(fileRow.AccessType == DigitalResourceAccessType.BorrowToRead)">BorrowToRead</option>
+                                        <option value="Free" selected="@(fileRow.AccessType == DigitalResourceAccessType.Free)">Free</option>
+                                        <option value="Paid" selected="@(fileRow.AccessType == DigitalResourceAccessType.Paid)">Paid</option>
+                                    </select>
+                                </div>
+                                <div id="@priceGroupId" class="col-12 col-sm-6 col-md-2 @(fileRow.AccessType == DigitalResourceAccessType.Paid ? "" : "d-none")">
+                                    <label class="form-label small fw-medium" for="NewDigitalFiles_@(i)__PriceKes">Price (KES)</label>
+                                    <input id="NewDigitalFiles_@(i)__PriceKes"
+                                           name="NewDigitalFiles[@i].PriceKes"
+                                           value="@(fileRow.PriceKes?.ToString("0.##"))"
+                                           type="number"
+                                           step="0.01"
+                                           min="1"
+                                           max="100000"
+                                           class="form-control form-control-sm"
+                                           placeholder="250.00" />
+                                </div>
+                                <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
+                                    <div class="form-check mb-0 small">
+                                        <input id="NewDigitalFiles_@(i)__RightsConfirmed"
+                                               name="NewDigitalFiles[@i].RightsConfirmed"
+                                               value="true"
+                                               type="checkbox"
+                                               checked="@fileRow.RightsConfirmed"
+                                               class="form-check-input" />
+                                        <label class="form-check-label" for="NewDigitalFiles_@(i)__RightsConfirmed">
+                                            The library has the right to share this file
+                                        </label>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm remove-pending-row-btn" data-row-type="file">
+                                        Remove
+                                    </button>
+                                </div>
+                                @if (ViewData.ModelState.TryGetValue(fileErrKey, out var fileEntry) && fileEntry.Errors.Count > 0)
+                                {
+                                    <div class="col-12 text-danger small">@fileEntry.Errors[0].ErrorMessage</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h3 class="small text-uppercase fw-bold text-muted-accessible mb-0">Online Links</h3>
+                    <button type="button" id="addPendingLinkBtn" class="btn btn-outline-primary btn-sm">
+                        Add another link
+                    </button>
+                </div>
+
+                <div id="pendingDigitalLinksList" class="d-flex flex-column gap-3">
+                    @{
+                        var linkRows = Model.NewDigitalLinks.Count > 0
+                            ? Model.NewDigitalLinks
+                            : [new PendingDigitalLinkInputViewModel()];
+                    }
+                    @for (var i = 0; i < linkRows.Count; i++)
+                    {
+                        var linkRow = linkRows[i];
+                        var linkErrKey = $"NewDigitalLinks[{i}].Url";
+                        var priceGroupId = $"pendingLinkPriceGroup_{i}";
+                        <div class="border rounded-3 p-3 bg-body pending-link-row" data-row-index="@i">
+                            <div class="row g-2 align-items-start">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small fw-medium" for="NewDigitalLinks_@(i)__Title">Link Title</label>
+                                    <input id="NewDigitalLinks_@(i)__Title"
+                                           name="NewDigitalLinks[@i].Title"
+                                           value="@linkRow.Title"
+                                           type="text"
+                                           maxlength="150"
+                                           class="form-control form-control-sm"
+                                           placeholder="Official Companion Site" />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label small fw-medium" for="NewDigitalLinks_@(i)__Url">Address (http or https)</label>
+                                    <input id="NewDigitalLinks_@(i)__Url"
+                                           name="NewDigitalLinks[@i].Url"
+                                           value="@linkRow.Url"
+                                           type="url"
+                                           maxlength="1000"
+                                           class="form-control form-control-sm"
+                                           placeholder="https://example.edu/book-resources" />
+                                </div>
+                                <div class="col-12 col-sm-6 col-md-2">
+                                    <label class="form-label small fw-medium" for="NewDigitalLinks_@(i)__AccessType">Access Type</label>
+                                    <select id="NewDigitalLinks_@(i)__AccessType"
+                                            name="NewDigitalLinks[@i].AccessType"
+                                            class="form-select form-select-sm"
+                                            data-access-type-select="@priceGroupId">
+                                        <option value="BorrowToRead" selected="@(linkRow.AccessType == DigitalResourceAccessType.BorrowToRead)">BorrowToRead</option>
+                                        <option value="Free" selected="@(linkRow.AccessType == DigitalResourceAccessType.Free)">Free</option>
+                                        <option value="Paid" selected="@(linkRow.AccessType == DigitalResourceAccessType.Paid)">Paid</option>
+                                    </select>
+                                </div>
+                                <div id="@priceGroupId" class="col-12 col-sm-6 col-md-2 @(linkRow.AccessType == DigitalResourceAccessType.Paid ? "" : "d-none")">
+                                    <label class="form-label small fw-medium" for="NewDigitalLinks_@(i)__PriceKes">Price (KES)</label>
+                                    <input id="NewDigitalLinks_@(i)__PriceKes"
+                                           name="NewDigitalLinks[@i].PriceKes"
+                                           value="@(linkRow.PriceKes?.ToString("0.##"))"
+                                           type="number"
+                                           step="0.01"
+                                           min="1"
+                                           max="100000"
+                                           class="form-control form-control-sm"
+                                           placeholder="250.00" />
+                                </div>
+                                <div class="col-12 d-flex justify-content-end pt-1">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm remove-pending-row-btn" data-row-type="link">
+                                        Remove
+                                    </button>
+                                </div>
+                                @if (ViewData.ModelState.TryGetValue(linkErrKey, out var linkEntry) && linkEntry.Errors.Count > 0)
+                                {
+                                    <div class="col-12 text-danger small">@linkEntry.Errors[0].ErrorMessage</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
     </div>
 </div>

@@ -88,7 +88,12 @@ public sealed class BookService : IBookService
             return ServiceResult<Book>.Fail($"A book with ISBN '{normalizedIsbn}' already exists.");
         }
 
-        if (input.TotalCopies < 0)
+        var normalizedCopies = input.Format == BookFormat.DigitalOnly ? 0 : input.TotalCopies;
+        var normalizedShelf = input.Format == BookFormat.DigitalOnly
+            ? string.Empty
+            : (input.ShelfLocation ?? string.Empty).Trim();
+
+        if (normalizedCopies < 0)
         {
             return ServiceResult<Book>.Fail("Total copies cannot be negative.");
         }
@@ -107,12 +112,13 @@ public sealed class BookService : IBookService
             Category = categoryResult.Data,
             Summary = (input.Description ?? string.Empty).Trim(),
             PublishedYear = input.PublicationYear,
-            ShelfLocation = (input.ShelfLocation ?? string.Empty).Trim(),
+            ShelfLocation = normalizedShelf,
+            Format = input.Format,
             CoverImagePath = input.CoverImagePath,
             IsArchived = false,
             CreatedAtUtc = DateTime.UtcNow
         };
-        book.SetCopies(input.TotalCopies, input.TotalCopies);
+        book.SetCopies(normalizedCopies, normalizedCopies);
 
         try
         {
@@ -150,19 +156,24 @@ public sealed class BookService : IBookService
             return ServiceResult<Book>.Fail($"Another book already uses ISBN '{normalizedIsbn}'.");
         }
 
-        var oldTotalCopies = book.TotalCopies;
-        var addedCopies = input.TotalCopies - oldTotalCopies;
+        var effectiveTotalCopies = input.Format == BookFormat.DigitalOnly ? 0 : input.TotalCopies;
+        var effectiveShelfLocation = input.Format == BookFormat.DigitalOnly
+            ? string.Empty
+            : (input.ShelfLocation ?? string.Empty).Trim();
 
-        if (input.TotalCopies < 0)
+        var oldTotalCopies = book.TotalCopies;
+        var addedCopies = effectiveTotalCopies - oldTotalCopies;
+
+        if (effectiveTotalCopies < 0)
         {
             return ServiceResult<Book>.Fail("Total copies cannot be negative.");
         }
 
         var allocated = book.TotalCopies - book.AvailableCopies;
-        if (input.TotalCopies < allocated)
+        if (effectiveTotalCopies < allocated)
         {
             return ServiceResult<Book>.Fail(
-                $"Total copies ({input.TotalCopies}) cannot be less than currently borrowed or reserved copies ({allocated}).");
+                $"Total copies ({effectiveTotalCopies}) cannot be less than currently borrowed or reserved copies ({allocated}).");
         }
 
         var categoryResult = await ResolveAndValidateCategoryAsync(input.Category, book.Category, cancellationToken);
@@ -177,7 +188,8 @@ public sealed class BookService : IBookService
         book.Category = categoryResult.Data;
         book.Summary = (input.Description ?? string.Empty).Trim();
         book.PublishedYear = input.PublicationYear;
-        book.ShelfLocation = (input.ShelfLocation ?? string.Empty).Trim();
+        book.ShelfLocation = effectiveShelfLocation;
+        book.Format = input.Format;
 
         if (!string.IsNullOrWhiteSpace(input.CoverImagePath))
         {
@@ -213,7 +225,7 @@ public sealed class BookService : IBookService
             }
             else
             {
-                book.UpdateTotalCopies(input.TotalCopies);
+                book.UpdateTotalCopies(effectiveTotalCopies);
                 await _bookRepository.UpdateAsync(book, cancellationToken);
             }
         }

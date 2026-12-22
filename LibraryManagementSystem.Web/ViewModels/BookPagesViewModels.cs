@@ -156,7 +156,33 @@ public sealed class AccessEndedViewModel
     public string Message { get; set; } = string.Empty;
 }
 
-public sealed class BookFormViewModel
+public sealed class PendingDigitalFileInputViewModel
+{
+    public string? Title { get; set; }
+
+    public List<IFormFile> Files { get; set; } = [];
+
+    public DigitalResourceAccessType AccessType { get; set; } = DigitalResourceAccessType.BorrowToRead;
+
+    [Range(1, 100000, ErrorMessage = "Paid price must be between KES 1 and KES 100,000.")]
+    public decimal? PriceKes { get; set; }
+
+    public bool RightsConfirmed { get; set; }
+}
+
+public sealed class PendingDigitalLinkInputViewModel
+{
+    public string? Title { get; set; }
+
+    public string? Url { get; set; }
+
+    public DigitalResourceAccessType AccessType { get; set; } = DigitalResourceAccessType.BorrowToRead;
+
+    [Range(1, 100000, ErrorMessage = "Paid price must be between KES 1 and KES 100,000.")]
+    public decimal? PriceKes { get; set; }
+}
+
+public sealed class BookFormViewModel : IValidatableObject
 {
     public string? Id { get; set; }
 
@@ -188,11 +214,13 @@ public sealed class BookFormViewModel
     [Display(Name = "Publication Year")]
     public int PublicationYear { get; set; } = DateTime.UtcNow.Year;
 
+    [Display(Name = "Format")]
+    public BookFormat Format { get; set; } = BookFormat.Physical;
+
     [StringLength(80, ErrorMessage = "Shelf location cannot exceed 80 characters.")]
     [Display(Name = "Shelf Location")]
     public string? ShelfLocation { get; set; } = "Floor 1 · General";
 
-    [Required(ErrorMessage = "Total copies is required.")]
     [Range(0, 1000, ErrorMessage = "Total copies must be between 0 and 1000.")]
     [Display(Name = "Total Copies")]
     public int TotalCopies { get; set; } = 1;
@@ -208,10 +236,26 @@ public sealed class BookFormViewModel
     [Display(Name = "Cover Image (JPG or PNG, max 2 MB)")]
     public IFormFile? CoverImage { get; set; }
 
+    public List<PendingDigitalFileInputViewModel> NewDigitalFiles { get; set; } = [];
+
+    public List<PendingDigitalLinkInputViewModel> NewDigitalLinks { get; set; } = [];
+
+    public IReadOnlyList<DigitalResourceViewModel> ExistingResources { get; set; } = Array.Empty<DigitalResourceViewModel>();
+
     public AlertBannerViewModel? Notice { get; set; }
 
     public string EffectiveCoverPath =>
         string.IsNullOrWhiteSpace(ExistingCoverImagePath)
             ? ICoverImageService.DefaultCoverPath
             : ExistingCoverImagePath;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Format != BookFormat.DigitalOnly && TotalCopies < 1 && string.IsNullOrWhiteSpace(Id))
+        {
+            yield return new ValidationResult(
+                "Total copies must be at least 1 for Physical or Both format books.",
+                [nameof(TotalCopies)]);
+        }
+    }
 }
