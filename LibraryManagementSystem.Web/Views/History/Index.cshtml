@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Borrowing History";
     ViewData["PageHeader"] = "Borrowing History";
-    var statuses = new[] { "All", "Pending", "Approved", "Overdue", "Returned", "Rejected", "Cancelled" };
+    var statuses = new[] { "All", "Pending", "Approved", "ReturnRequested", "Overdue", "Returned", "Rejected", "Cancelled" };
     var fromValue = Model.FromDate?.ToString("yyyy-MM-dd");
     var toValue = Model.ToDate?.ToString("yyyy-MM-dd");
 }

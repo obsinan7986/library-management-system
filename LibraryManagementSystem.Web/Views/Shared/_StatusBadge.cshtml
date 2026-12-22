@@ -1,18 +1,19 @@
 @model BorrowStatus
 @{
-    var (cssClass, iconKind) = Model switch
+    var (cssClass, iconKind, labelText) = Model switch
     {
-        BorrowStatus.Pending => ("lms-status-pending", "pending"),
-        BorrowStatus.Approved => ("lms-status-approved", "approved"),
-        BorrowStatus.Rejected => ("lms-status-rejected", "rejected"),
-        BorrowStatus.Returned => ("lms-status-returned", "returned"),
-        BorrowStatus.Overdue => ("lms-status-overdue", "overdue"),
-        BorrowStatus.Cancelled => ("lms-status-cancelled", "cancelled"),
-        _ => ("lms-status-pending", "pending")
+        BorrowStatus.Pending => ("lms-status-pending", "pending", "Pending"),
+        BorrowStatus.Approved => ("lms-status-approved", "approved", "Approved"),
+        BorrowStatus.ReturnRequested => ("lms-status-pending", "pending", "Return Requested"),
+        BorrowStatus.Rejected => ("lms-status-rejected", "rejected", "Rejected"),
+        BorrowStatus.Returned => ("lms-status-returned", "returned", "Returned"),
+        BorrowStatus.Overdue => ("lms-status-overdue", "overdue", "Overdue"),
+        BorrowStatus.Cancelled => ("lms-status-cancelled", "cancelled", "Cancelled"),
+        _ => ("lms-status-pending", "pending", Model.ToString())
     };
 }
 
 <span class="lms-status-badge @cssClass">
     <partial name="_StatusIcon" model="iconKind" />
-    <span>@Model.ToString()</span>
+    <span>@labelText</span>
 </span>

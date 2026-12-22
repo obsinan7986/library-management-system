@@ -99,7 +99,8 @@ public sealed class BorrowRequestRepository : IBorrowRequestRepository
 
     public async Task<bool> HasActiveLoansAsync(string bookId, CancellationToken cancellationToken = default)
     {
-        return await _requests.Find(r => r.BookId == bookId && r.Status == BorrowRequestStatus.Approved)
+        return await _requests.Find(r => r.BookId == bookId
+                && (r.Status == BorrowRequestStatus.Approved || r.Status == BorrowRequestStatus.ReturnRequested))
             .AnyAsync(cancellationToken);
     }
 
@@ -107,7 +108,12 @@ public sealed class BorrowRequestRepository : IBorrowRequestRepository
     {
         var filter = Builders<BorrowRequest>.Filter.And(
             Builders<BorrowRequest>.Filter.Eq(r => r.UserId, userId),
-            Builders<BorrowRequest>.Filter.In(r => r.Status, [BorrowRequestStatus.Pending, BorrowRequestStatus.Approved]));
+            Builders<BorrowRequest>.Filter.In(r => r.Status,
+            [
+                BorrowRequestStatus.Pending,
+                BorrowRequestStatus.Approved,
+                BorrowRequestStatus.ReturnRequested
+            ]));
 
         return await _requests.CountDocumentsAsync(filter, cancellationToken: cancellationToken);
     }
@@ -117,7 +123,12 @@ public sealed class BorrowRequestRepository : IBorrowRequestRepository
         var filter = Builders<BorrowRequest>.Filter.And(
             Builders<BorrowRequest>.Filter.Eq(r => r.UserId, userId),
             Builders<BorrowRequest>.Filter.Eq(r => r.BookId, bookId),
-            Builders<BorrowRequest>.Filter.In(r => r.Status, [BorrowRequestStatus.Pending, BorrowRequestStatus.Approved]));
+            Builders<BorrowRequest>.Filter.In(r => r.Status,
+            [
+                BorrowRequestStatus.Pending,
+                BorrowRequestStatus.Approved,
+                BorrowRequestStatus.ReturnRequested
+            ]));
 
         return await _requests.Find(filter).AnyAsync(cancellationToken);
     }
@@ -249,6 +260,105 @@ public sealed class BorrowRequestRepository : IBorrowRequestRepository
         return result.ModifiedCount > 0;
     }
 
+    public async Task<bool> TryRequestReturnAsync(
+        string requestId,
+        string studentUserId,
+        DateTime returnRequestedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ObjectId.TryParse(requestId, out _))
+        {
+            return false;
+        }
+
+        var filter = Builders<BorrowRequest>.Filter.And(
+            Builders<BorrowRequest>.Filter.Eq(r => r.Id, requestId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.UserId, studentUserId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.Status, BorrowRequestStatus.Approved));
+
+        var update = Builders<BorrowRequest>.Update
+            .Set(r => r.Status, BorrowRequestStatus.ReturnRequested)
+            .Set(r => r.ReturnRequestedAtUtc, returnRequestedAtUtc);
+
+        var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount > 0;
+    }
+
+    public async Task<bool> TryCancelReturnRequestAsync(
+        string requestId,
+        string studentUserId,
+        DateTime cancelledAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ObjectId.TryParse(requestId, out _))
+        {
+            return false;
+        }
+
+        var filter = Builders<BorrowRequest>.Filter.And(
+            Builders<BorrowRequest>.Filter.Eq(r => r.Id, requestId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.UserId, studentUserId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.Status, BorrowRequestStatus.ReturnRequested));
+
+        var update = Builders<BorrowRequest>.Update
+            .Set(r => r.Status, BorrowRequestStatus.Approved)
+            .Set(r => r.ReturnRequestedAtUtc, (DateTime?)null)
+            .Set(r => r.ReturnCancelledAtUtc, cancelledAtUtc);
+
+        var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount > 0;
+    }
+
+    public async Task<bool> TryReturnDigitalAsync(
+        string requestId,
+        string studentUserId,
+        DateTime returnDateUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ObjectId.TryParse(requestId, out _))
+        {
+            return false;
+        }
+
+        var filter = Builders<BorrowRequest>.Filter.And(
+            Builders<BorrowRequest>.Filter.Eq(r => r.Id, requestId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.UserId, studentUserId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.Status, BorrowRequestStatus.Approved));
+
+        var update = Builders<BorrowRequest>.Update
+            .Set(r => r.Status, BorrowRequestStatus.Returned)
+            .Set(r => r.ReturnRequestedAtUtc, returnDateUtc)
+            .Set(r => r.ReturnDateUtc, returnDateUtc)
+            .Set(r => r.ReturnedByUserId, studentUserId);
+
+        var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount > 0;
+    }
+
+    public async Task<bool> TryConfirmReturnRequestedAsync(
+        string requestId,
+        string librarianUserId,
+        DateTime confirmedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ObjectId.TryParse(requestId, out _))
+        {
+            return false;
+        }
+
+        var filter = Builders<BorrowRequest>.Filter.And(
+            Builders<BorrowRequest>.Filter.Eq(r => r.Id, requestId),
+            Builders<BorrowRequest>.Filter.Eq(r => r.Status, BorrowRequestStatus.ReturnRequested));
+
+        var update = Builders<BorrowRequest>.Update
+            .Set(r => r.Status, BorrowRequestStatus.Returned)
+            .Set(r => r.ReturnDateUtc, confirmedAtUtc)
+            .Set(r => r.ReturnedByUserId, librarianUserId);
+
+        var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount > 0;
+    }
+
     public async Task<bool> TryMarkOverdueNotifiedAsync(
         string requestId,
         DateTime notifiedAtUtc,
@@ -333,6 +443,26 @@ public sealed class BorrowRequestRepository : IBorrowRequestRepository
             .Set(r => r.ExtendedAtUtc, extendedAtUtc)
             .Set(r => r.DueSoonNotifiedAtUtc, null);
 
+        var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount > 0;
+    }
+
+    public async Task<bool> TryRecordResourceFirstOpenAsync(
+        string borrowRequestId,
+        string resourceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ObjectId.TryParse(borrowRequestId, out _) || string.IsNullOrWhiteSpace(resourceId))
+        {
+            return false;
+        }
+
+        var filter = Builders<BorrowRequest>.Filter.And(
+            Builders<BorrowRequest>.Filter.Eq(r => r.Id, borrowRequestId),
+            Builders<BorrowRequest>.Filter.Not(
+                Builders<BorrowRequest>.Filter.AnyEq(r => r.OpenedDigitalResourceIds, resourceId)));
+
+        var update = Builders<BorrowRequest>.Update.AddToSet(r => r.OpenedDigitalResourceIds, resourceId);
         var result = await _requests.UpdateOneAsync(filter, update, cancellationToken: cancellationToken);
         return result.ModifiedCount > 0;
     }

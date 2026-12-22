@@ -227,7 +227,7 @@
         <div>
             <h2 class="h5 fw-bold mb-1">Digital Resources</h2>
             <p class="small text-muted-accessible mb-0">
-                Downloadable study materials (PDF, PPT, PPTX up to 20 MB) and verified external links.
+                Downloadable study materials (PDF, DOC, DOCX, PPT, PPTX up to 20 MB) and verified external links.
             </p>
         </div>
         <span class="badge rounded-pill text-bg-primary">@Model.DigitalResources.Count resource(s)</span>
@@ -239,8 +239,8 @@
             <div class="fw-semibold mb-1">No digital resources uploaded yet</div>
             <p class="small mb-0">
                 @(Model.CanManageBooks
-                    ? "Use the forms below to upload PDF/PPT/PPTX files to MongoDB GridFS or attach HTTP/HTTPS reference links."
-                    : "Digital slides, PDFs, or reference links attached by librarians will appear here.")
+                    ? "Use the forms below to upload PDF/DOC/DOCX/PPT/PPTX files to MongoDB GridFS or attach HTTP/HTTPS reference links."
+                    : "Digital documents, slides, or reference links attached by librarians will appear here.")
             </p>
         </div>
     }
@@ -255,6 +255,7 @@
                             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                 <span class="badge text-bg-primary">@res.ExtensionLabel</span>
                                 <span class="fw-bold">@res.Title</span>
+                                <span class="badge rounded-pill @res.AccessBadgeClass">@res.AccessLabel</span>
                                 @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File && res.RightsConfirmed)
                                 {
                                     <span class="lms-status-badge lms-status-approved">
@@ -262,46 +263,113 @@
                                         <span>Rights Confirmed</span>
                                     </span>
                                 }
+                                @if (res.IsPurchasedByUser)
+                                {
+                                    <span class="lms-status-badge lms-status-approved">
+                                        <partial name="_StatusIcon" model='"approved"' />
+                                        <span>Purchased</span>
+                                    </span>
+                                }
                             </div>
                             <div class="small text-muted-accessible">
                                 @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
                                 {
-                                    <span>File: <code>@res.SafeFileName</code> &middot; Size: @res.FormattedSize &middot; Added @res.CreatedAtEat EAT</span>
+                                    <span>Size: @res.FormattedSize &middot; Served securely via library portal &middot; Added @res.CreatedAtEat</span>
                                 }
                                 else
                                 {
-                                    <span>External URL &middot; Added @res.CreatedAtEat EAT</span>
+                                    <span>External Online Resource &middot; Added @res.CreatedAtEat</span>
                                 }
                             </div>
                         </div>
 
                         <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
-                            @if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                            @if (!res.CanUserOpen)
                             {
-                                <a asp-controller="Books"
-                                   asp-action="DownloadResource"
-                                   asp-route-bookId="@Model.Book.Id"
-                                   asp-route-resourceId="@res.Id"
-                                   class="btn btn-primary btn-sm">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                                        <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
-                                        <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
-                                    </svg>
-                                    <span>Download</span>
-                                </a>
+                                @if (res.AccessType == LibraryManagementSystem.Web.Models.DigitalResourceAccessType.Paid && res.PriceKes.HasValue)
+                                {
+                                    <form asp-controller="Purchases"
+                                          asp-action="Checkout"
+                                          method="post"
+                                          class="d-inline"
+                                          onsubmit="var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="bookId" value="@Model.Book.Id" />
+                                        <input type="hidden" name="resourceId" value="@res.Id" />
+                                        <button type="submit" class="btn btn-primary btn-sm">
+                                            Buy to download - KES @res.PriceKes.Value.ToString("N2")
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill @(res.IsAccessEndedForUser ? "text-bg-warning" : "text-bg-secondary")">
+                                        @(res.IsAccessEndedForUser ? "Access Ended" : "Loan Required")
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(res.AccessHint))
+                                    {
+                                        <span class="small text-muted-accessible">@res.AccessHint</span>
+                                    }
+                                }
+                            }
+                            else if (res.Kind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                            {
+                                @if (res.IsPdf && !(res.AccessType == LibraryManagementSystem.Web.Models.DigitalResourceAccessType.Paid && res.IsPurchasedByUser))
+                                {
+                                    <a asp-controller="Books"
+                                       asp-action="ReadPdf"
+                                       asp-route-bookId="@Model.Book.Id"
+                                       asp-route-resourceId="@res.Id"
+                                       class="btn btn-primary btn-sm">
+                                        <span>Open Reader</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Books"
+                                       asp-action="DownloadResource"
+                                       asp-route-bookId="@Model.Book.Id"
+                                       asp-route-resourceId="@res.Id"
+                                       class="btn btn-primary btn-sm">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5" />
+                                            <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z" />
+                                        </svg>
+                                        <span>Download</span>
+                                    </a>
+                                }
                             }
                             else if (!string.IsNullOrWhiteSpace(res.Url))
                             {
-                                <a href="@res.Url"
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   class="btn btn-outline-primary btn-sm">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                                        <path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5" />
-                                        <path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z" />
-                                    </svg>
-                                    <span>Open Link</span>
-                                </a>
+                                @if ((res.AccessType == LibraryManagementSystem.Web.Models.DigitalResourceAccessType.BorrowToRead || res.AccessType == LibraryManagementSystem.Web.Models.DigitalResourceAccessType.Paid) && !Model.CanManageBooks)
+                                {
+                                    <a asp-controller="Books"
+                                       asp-action="OpenResourceLink"
+                                       asp-route-bookId="@Model.Book.Id"
+                                       asp-route-resourceId="@res.Id"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="btn btn-outline-primary btn-sm">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5" />
+                                            <path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z" />
+                                        </svg>
+                                        <span>Open Link</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a href="@res.Url"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="btn btn-outline-primary btn-sm">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                            <path fill-rule="evenodd" d="M8.636 3.5a.5.5 0 0 0-.5-.5H1.5A1.5 1.5 0 0 0 0 4.5v10A1.5 1.5 0 0 0 1.5 16h10a1.5 1.5 0 0 0 1.5-1.5V7.864a.5.5 0 0 0-1 0V14.5a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5v-10a.5.5 0 0 1 .5-.5h6.636a.5.5 0 0 0 .5-.5" />
+                                            <path fill-rule="evenodd" d="M16 .5a.5.5 0 0 0-.5-.5h-5a.5.5 0 0 0 0 1h3.793L6.146 9.146a.5.5 0 1 0 .708.708L15 1.707V5.5a.5.5 0 0 0 1 0z" />
+                                        </svg>
+                                        <span>Open Link</span>
+                                    </a>
+                                }
                             }
 
                             @if (Model.CanManageBooks)
@@ -310,7 +378,7 @@
                                       asp-action="RemoveResource"
                                       method="post"
                                       class="d-inline"
-                                      onsubmit="return confirm('Remove this digital resource permanently?');">
+                                      data-confirm-message="Remove this digital resource permanently?">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="bookId" value="@Model.Book.Id" />
                                     <input type="hidden" name="resourceId" value="@res.Id" />
@@ -327,7 +395,7 @@
                               method="post"
                               enctype="multipart/form-data"
                               class="mt-3 pt-3 border-top"
-                              onsubmit="return confirm('Replace the existing file with this new version?');">
+                              data-confirm-message="Replace the existing file with this new version?">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="bookId" value="@Model.Book.Id" />
                             <input type="hidden" name="resourceId" value="@res.Id" />
@@ -338,7 +406,7 @@
                                            name="resourceFile"
                                            type="file"
                                            required
-                                           accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                           accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                                            class="form-control form-control-sm" />
                                 </div>
                                 <div class="col-12 col-md-5">
@@ -372,7 +440,7 @@
                 <div class="border rounded-3 p-3 p-md-4 h-100">
                     <h3 class="h6 fw-bold mb-2">Upload Digital File</h3>
                     <p class="small text-muted-accessible mb-3">
-                        Stored securely in MongoDB GridFS. PDF, PPT, or PPTX only (max 20 MB).
+                        Stored securely in MongoDB GridFS with randomized filenames. PDF, DOC, DOCX, PPT, or PPTX only (max 20 MB).
                     </p>
                     <form asp-controller="Books" asp-action="UploadResourceFile" method="post" enctype="multipart/form-data">
                         @Html.AntiForgeryToken()
@@ -381,14 +449,30 @@
                         <div class="mb-3">
                             <label for="uploadResourceTitle" class="form-label fw-medium small">Resource Title</label>
                             <input id="uploadResourceTitle" name="title" type="text" required minlength="2" maxlength="150"
-                                   class="form-control" placeholder="Lecture Slides Chapter 1" />
+                                   class="form-control" placeholder="Lecture Notes Chapter 1" />
                         </div>
 
                         <div class="mb-3">
-                            <label for="uploadResourceFile" class="form-label fw-medium small">File (PDF, PPT, PPTX · max 20 MB)</label>
+                            <label for="uploadResourceFile" class="form-label fw-medium small">File (PDF, DOC, DOCX, PPT, PPTX · max 20 MB)</label>
                             <input id="uploadResourceFile" name="resourceFile" type="file" required
-                                   accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                   accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                                    class="form-control" />
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-sm-6">
+                                <label for="uploadAccessType" class="form-label fw-medium small">Access Type</label>
+                                <select id="uploadAccessType" name="accessType" class="form-select form-select-sm" data-access-type-select="uploadPriceGroup">
+                                    <option value="BorrowToRead" selected>Borrow to Read</option>
+                                    <option value="Free">Free</option>
+                                    <option value="Paid">Paid (KES)</option>
+                                </select>
+                            </div>
+                            <div id="uploadPriceGroup" class="col-12 col-sm-6 d-none">
+                                <label for="uploadPriceKes" class="form-label fw-medium small">Price (KES)</label>
+                                <input id="uploadPriceKes" name="priceKes" type="number" step="0.01" min="1" max="100000"
+                                       class="form-control form-control-sm" placeholder="250.00" />
+                            </div>
                         </div>
 
                         <div class="form-check mb-3 small">
@@ -423,6 +507,22 @@
                             <label for="linkResourceUrl" class="form-label fw-medium small">URL (http or https)</label>
                             <input id="linkResourceUrl" name="url" type="url" required maxlength="1000"
                                    class="form-control" placeholder="https://example.edu/resources/guide" />
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-sm-6">
+                                <label for="linkAccessType" class="form-label fw-medium small">Access Type</label>
+                                <select id="linkAccessType" name="accessType" class="form-select form-select-sm" data-access-type-select="linkPriceGroup">
+                                    <option value="BorrowToRead" selected>Borrow to Read</option>
+                                    <option value="Free">Free</option>
+                                    <option value="Paid">Paid (KES)</option>
+                                </select>
+                            </div>
+                            <div id="linkPriceGroup" class="col-12 col-sm-6 d-none">
+                                <label for="linkPriceKes" class="form-label fw-medium small">Price (KES)</label>
+                                <input id="linkPriceKes" name="priceKes" type="number" step="0.01" min="1" max="100000"
+                                       class="form-control form-control-sm" placeholder="250.00" />
+                            </div>
                         </div>
 
                         <button type="submit" class="btn btn-outline-primary w-100">Add Online Link</button>

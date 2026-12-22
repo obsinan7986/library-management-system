@@ -272,6 +272,12 @@
                     return;
                 }
 
+                const confirmMessage = form.getAttribute('data-confirm-message');
+                if (confirmMessage && !window.confirm(confirmMessage)) {
+                    e.preventDefault();
+                    return;
+                }
+
                 if (typeof form.checkValidity === 'function' && !form.hasAttribute('novalidate') && !form.checkValidity()) {
                     return;
                 }
@@ -304,6 +310,31 @@
         });
     }
 
+    function initAccessTypePriceToggles() {
+        document.querySelectorAll('[data-access-type-select]').forEach((selectEl) => {
+            const targetId = selectEl.getAttribute('data-access-type-select');
+            const target = targetId ? document.getElementById(targetId) : null;
+            if (!target) {
+                return;
+            }
+
+            const priceInput = target.querySelector('input[type="number"]');
+            const sync = () => {
+                const isPaid = selectEl.value === 'Paid';
+                target.classList.toggle('d-none', !isPaid);
+                if (priceInput) {
+                    priceInput.required = isPaid;
+                    if (!isPaid) {
+                        priceInput.value = '';
+                    }
+                }
+            };
+
+            selectEl.addEventListener('change', sync);
+            sync();
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         updateToggleUi(getCurrentTheme());
         initTopBarTooltips();
@@ -318,6 +349,7 @@
         initDesktopSidebarToggle();
         initCoverImageFallbacks();
         initFormLoadingStates();
+        initAccessTypePriceToggles();
         initNotifications();
     });
 })();

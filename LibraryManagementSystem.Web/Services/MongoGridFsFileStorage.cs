@@ -5,7 +5,7 @@ using MongoDB.Driver.GridFS;
 namespace LibraryManagementSystem.Web.Services;
 
 /// <summary>
-/// Stores and streams digital book files (PDF, PPT, PPTX) in MongoDB GridFS.
+/// Stores and streams digital book files (PDF, DOC, DOCX, PPT, PPTX) in MongoDB GridFS.
 /// </summary>
 public sealed class MongoGridFsFileStorage : IDigitalFileStorage
 {

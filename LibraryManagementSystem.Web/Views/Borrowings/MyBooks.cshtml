@@ -43,8 +43,13 @@
 
 <section class="lms-card overflow-hidden mb-4">
     <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h5 fw-bold mb-0">Borrowing History &amp; Status</h2>
-        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count items</span>
+        <div>
+            <h2 class="h5 fw-bold mb-0">Current Loans</h2>
+            <div class="small text-muted-accessible">
+                Returned books appear in <a asp-controller="History" asp-action="Index" class="text-decoration-none">Borrowing History</a>, Fines, and Reports.
+            </div>
+        </div>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count active</span>
     </div>
 
     <div class="table-responsive">
@@ -52,20 +57,19 @@
             <thead>
                 <tr>
                     <th scope="col" class="lms-col-wide">Book</th>
-                    <th scope="col">Requested (EAT)</th>
                     <th scope="col">Borrowed (EAT)</th>
                     <th scope="col">Due Date (EAT)</th>
-                    <th scope="col">Returned (EAT)</th>
+                    <th scope="col">Days Left</th>
                     <th scope="col">Status &amp; Overdue</th>
-                    <th scope="col" class="text-end">Action</th>
+                    <th scope="col" class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.Items.Count == 0)
                 {
                     <tr>
-                        <td colspan="7" class="text-center py-4 text-muted-accessible">
-                            You have not requested any books yet. Visit the Book Catalog to request an available book.
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            You have no active current loans. Visit the Book Catalog to borrow an available book.
                         </td>
                     </tr>
                 }
@@ -73,20 +77,17 @@
                 {
                     @foreach (var item in Model.Items)
                     {
+                        var primaryFile = item.OpenResources.FirstOrDefault();
+                        var returnConfirm = item.IsDigitalLoan
+                            ? "Return this digital loan now? Reading access will end immediately."
+                            : "Request to return this physical book? A librarian must confirm receipt before your copy count updates.";
                         <tr>
                             <td>
                                 <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
                                     @item.BookTitle
                                 </a>
                                 <div class="small text-muted-accessible">@item.BookAuthor</div>
-                                @if (!string.IsNullOrWhiteSpace(item.RejectionReason))
-                                {
-                                    <div class="small text-danger mt-1">
-                                        <strong>Reason:</strong> @item.RejectionReason
-                                    </div>
-                                }
                             </td>
-                            <td class="small text-nowrap">@item.RequestedAtEat</td>
                             <td class="small text-nowrap">@item.BorrowedAtEat</td>
                             <td class="small">
                                 <div class="text-nowrap">@item.DueAtEat</div>
@@ -97,31 +98,87 @@
                                     </div>
                                 }
                             </td>
-                            <td class="small text-nowrap">@item.ReturnedAtEat</td>
+                            <td class="small text-nowrap">
+                                @if (item.DaysRemainingEat is < 0)
+                                {
+                                    <span class="badge rounded-pill text-bg-danger">@item.DaysLeftLabel</span>
+                                }
+                                else if (item.DaysRemainingEat is <= 2)
+                                {
+                                    <span class="badge rounded-pill text-bg-warning">@item.DaysLeftLabel</span>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill text-bg-success">@item.DaysLeftLabel</span>
+                                }
+                            </td>
                             <td>
                                 <partial name="_StatusBadge" model="item.DisplayStatus" />
+                                @if (item.CanCancelReturnRequest)
+                                {
+                                    <div class="small text-muted-accessible mt-1">
+                                        Requested: @item.ReturnRequestedAtEat
+                                    </div>
+                                }
                                 @if (item.AccruedOverdueAmountKes > 0)
                                 {
                                     <div class="small text-danger fw-semibold mt-1">
-                                        @item.DaysLateEat day(s) late · KES @item.AccruedOverdueAmountKes.ToString("N2")
+                                        @item.DaysLateEat day(s) late &middot; KES @item.AccruedOverdueAmountKes.ToString("N2")
                                     </div>
                                 }
                             </td>
                             <td class="text-end">
-                                @if (item.CanCancel)
-                                {
-                                    <form asp-controller="Borrowings" asp-action="Cancel" method="post" class="d-inline"
-                                          onsubmit="return confirm('Cancel this pending borrow request?');">
-                                        <input type="hidden" name="id" value="@item.Id" />
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
-                                            Cancel Request
-                                        </button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <span class="small text-muted-accessible">—</span>
-                                }
+                                <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                    @if (item.CanRequestReturn)
+                                    {
+                                        @if (item.OpenResources.Count == 1 && primaryFile is not null)
+                                        {
+                                            <a asp-controller="Books"
+                                               asp-action="@(primaryFile.IsPdf ? "ReadPdf" : "DownloadResource")"
+                                               asp-route-bookId="@item.BookId"
+                                               asp-route-resourceId="@primaryFile.ResourceId"
+                                               class="btn btn-primary btn-sm">
+                                                Open (@primaryFile.ExtensionLabel)
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Books"
+                                               asp-action="Details"
+                                               asp-route-id="@item.BookId"
+                                               asp-fragment="digital-resources"
+                                               class="btn btn-primary btn-sm">
+                                                Open
+                                            </a>
+                                        }
+
+                                        <form asp-controller="Borrowings"
+                                              asp-action="RequestReturn"
+                                              method="post"
+                                              class="d-inline"
+                                              onsubmit="if (!confirm('@returnConfirm')) return false; var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                Return
+                                            </button>
+                                        </form>
+                                    }
+                                    else if (item.CanCancelReturnRequest)
+                                    {
+                                        <form asp-controller="Borrowings"
+                                              asp-action="CancelReturnRequest"
+                                              method="post"
+                                              class="d-inline"
+                                              onsubmit="var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                                Cancel Return Request
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -130,6 +187,56 @@
         </table>
     </div>
 </section>
+
+@if (Model.PendingRequests.Count > 0)
+{
+    <section class="lms-card overflow-hidden mb-4">
+        <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h5 fw-bold mb-0">Pending Borrow Requests</h2>
+            <span class="badge rounded-pill text-bg-secondary">@Model.PendingRequests.Count pending</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table lms-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Book</th>
+                        <th scope="col">Requested (EAT)</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var req in Model.PendingRequests)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@req.BookId" class="fw-semibold text-decoration-none">
+                                    @req.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible">@req.BookAuthor</div>
+                            </td>
+                            <td class="small text-nowrap">@req.RequestedAtEat</td>
+                            <td>
+                                <partial name="_StatusBadge" model="req.DisplayStatus" />
+                            </td>
+                            <td class="text-end">
+                                <form asp-controller="Borrowings"
+                                      asp-action="Cancel"
+                                      method="post"
+                                      class="d-inline"
+                                      data-confirm-message="Cancel this pending borrow request?">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@req.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Request</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
 
 <section class="lms-card overflow-hidden">
     <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">

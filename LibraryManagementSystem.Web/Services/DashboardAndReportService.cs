@@ -17,6 +17,7 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
     private readonly TimeProvider _timeProvider;
     private readonly FineSettings _fineSettings;
     private readonly ICoverImageService? _coverImageService;
+    private readonly IPurchaseRepository? _purchaseRepository;
 
     public DashboardAndReportService(
         IBorrowRequestRepository borrowRequestRepository,
@@ -25,7 +26,8 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         IFineRepository fineRepository,
         TimeProvider timeProvider,
         IOptions<FineSettings> fineSettings,
-        ICoverImageService? coverImageService = null)
+        ICoverImageService? coverImageService = null,
+        IPurchaseRepository? purchaseRepository = null)
     {
         _borrowRequestRepository = borrowRequestRepository;
         _bookRepository = bookRepository;
@@ -34,6 +36,7 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         _timeProvider = timeProvider;
         _fineSettings = fineSettings.Value;
         _coverImageService = coverImageService;
+        _purchaseRepository = purchaseRepository;
     }
 
     public async Task<StudentDashboardViewModel> GetStudentDashboardAsync(
@@ -563,21 +566,28 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         var booksTask = _bookRepository.GetAllAsync(cancellationToken);
         var usersTask = _userRepository.GetAllAsync(cancellationToken);
         var finesTask = _fineRepository.GetAllAsync(cancellationToken);
+        var purchasesTask = _purchaseRepository is not null
+            ? _purchaseRepository.GetAllAsync(cancellationToken)
+            : Task.FromResult<IReadOnlyList<Purchase>>(Array.Empty<Purchase>());
 
-        await Task.WhenAll(requestsTask, booksTask, usersTask, finesTask);
+        await Task.WhenAll(requestsTask, booksTask, usersTask, finesTask, purchasesTask);
 
         var requests = await requestsTask;
         var books = await booksTask;
         var users = await usersTask;
         var fines = await finesTask;
+        var purchases = await purchasesTask;
 
         var bookLookup = books.ToDictionary(b => b.Id, StringComparer.Ordinal);
         var userLookup = users.ToDictionary(u => u.Id, StringComparer.Ordinal);
         var requestLookup = requests.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var allPaidPurchases = purchases.Where(p => p.Status == PurchaseStatus.Paid).ToList();
 
         var vm = new ReportsPageViewModel
         {
             ActiveTab = tab,
+            TotalDigitalSalesKes = allPaidPurchases.Sum(p => p.AmountKes),
+            TotalPaidPurchasesCount = allPaidPurchases.Count,
             FromDate = fromDate,
             ToDate = toDate,
             StatusFilter = statusFilter,
@@ -744,6 +754,73 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
                 ];
                 break;
             }
+
+            case ReportTab.Sales:
+            {
+                IEnumerable<Purchase> query = purchases;
+                if (fromDate.HasValue)
+                {
+                    var fromUtc = TimeZoneHelper.ConvertEatDateStartToUtc(fromDate.Value);
+                    query = query.Where(p => (p.CompletedAtUtc ?? p.CreatedAtUtc) >= fromUtc);
+                }
+
+                if (toDate.HasValue)
+                {
+                    var toExclusiveUtc = TimeZoneHelper.ConvertEatDateEndExclusiveToUtc(toDate.Value);
+                    query = query.Where(p => (p.CompletedAtUtc ?? p.CreatedAtUtc) < toExclusiveUtc);
+                }
+
+                if (!string.IsNullOrWhiteSpace(statusFilter) && !string.Equals(statusFilter, "All", StringComparison.OrdinalIgnoreCase))
+                {
+                    query = statusFilter.Trim().ToLowerInvariant() switch
+                    {
+                        "paid" => query.Where(p => p.Status == PurchaseStatus.Paid),
+                        "pending" => query.Where(p => p.Status == PurchaseStatus.Pending),
+                        "failed" => query.Where(p => p.Status == PurchaseStatus.Failed),
+                        _ => query
+                    };
+                }
+
+                var rows = query
+                    .OrderByDescending(p => p.CompletedAtUtc ?? p.CreatedAtUtc)
+                    .Select(p =>
+                    {
+                        userLookup.TryGetValue(p.UserId, out var user);
+                        bookLookup.TryGetValue(p.BookId, out var book);
+                        var dateUtc = p.CompletedAtUtc ?? p.CreatedAtUtc;
+
+                        return new SalesReportRowViewModel
+                        {
+                            PurchaseId = p.Id,
+                            Reference = p.Reference,
+                            BookTitle = !string.IsNullOrWhiteSpace(book?.Title) ? book.Title : p.BookTitle,
+                            ResourceTitle = p.ResourceTitle,
+                            BuyerName = user?.FullName ?? "Unknown User",
+                            BuyerEmail = user?.Email ?? "—",
+                            AmountKes = p.AmountKes,
+                            Currency = p.Currency,
+                            Status = p.Status.ToString(),
+                            Provider = p.Provider,
+                            DateEat = TimeZoneHelper.FormatEastAfrica(dateUtc, "MMM dd, yyyy HH:mm")
+                        };
+                    })
+                    .ToList();
+
+                var paidRows = rows.Where(r => r.Status == nameof(PurchaseStatus.Paid)).ToList();
+                var totalSales = paidRows.Sum(r => r.AmountKes);
+                var uniqueBuyers = paidRows.Select(r => r.BuyerEmail).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                var failedOrPending = rows.Count(r => r.Status != nameof(PurchaseStatus.Paid));
+
+                vm.SalesRows = rows;
+                vm.SummaryCards =
+                [
+                    new StatCardViewModel { Title = "Total Digital Sales", Value = $"KES {totalSales:N2}", Subtitle = "Completed paid downloads", Tone = "success", IconName = "check" },
+                    new StatCardViewModel { Title = "Paid Purchases", Value = paidRows.Count.ToString(CultureInfo.InvariantCulture), Subtitle = "Unlocked resources", Tone = "primary", IconName = "book" },
+                    new StatCardViewModel { Title = "Unique Buyers", Value = uniqueBuyers.ToString(CultureInfo.InvariantCulture), Subtitle = "Distinct members", Tone = "info", IconName = "users" },
+                    new StatCardViewModel { Title = "Pending / Failed", Value = failedOrPending.ToString(CultureInfo.InvariantCulture), Subtitle = "Unpaid checkout attempts", Tone = failedOrPending > 0 ? "warning" : "success", IconName = "clock" }
+                ];
+                break;
+            }
         }
 
         return vm;
@@ -793,6 +870,17 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
                     })),
                 $"fines-report-{stampEat}.csv"),
 
+            ReportTab.Sales => (
+                CsvExportHelper.BuildCsvBytes(
+                    ["Reference", "Book Title", "Resource", "Buyer Name", "Buyer Email", "Amount", "Currency", "Status", "Provider", "Date (EAT)"],
+                    report.SalesRows.Select(r => new[]
+                    {
+                        r.Reference, r.BookTitle, r.ResourceTitle, r.BuyerName, r.BuyerEmail,
+                        r.AmountKes.ToString("F2", CultureInfo.InvariantCulture), r.Currency,
+                        r.Status, r.Provider, r.DateEat
+                    })),
+                $"digital-sales-report-{stampEat}.csv"),
+
             _ => throw new ArgumentOutOfRangeException(nameof(tab))
         };
     }
@@ -817,6 +905,7 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         {
             "pending" => source.Where(r => r.Status == BorrowRequestStatus.Pending),
             "approved" => source.Where(r => r.Status == BorrowRequestStatus.Approved && !r.IsOverdueAt(utcNow)),
+            "returnrequested" => source.Where(r => r.Status == BorrowRequestStatus.ReturnRequested),
             "overdue" => source.Where(r => r.IsOverdueAt(utcNow)),
             "returned" => source.Where(r => r.Status == BorrowRequestStatus.Returned),
             "rejected" => source.Where(r => r.Status == BorrowRequestStatus.Rejected),
@@ -874,10 +963,11 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         users.TryGetValue(request.UserId, out var user);
 
         var displayStatus = MapBorrowStatus(request, utcNow);
+        var returnEffectiveUtc = request.ReturnRequestedAtUtc ?? request.ReturnDateUtc;
         var daysLate = request.IsOverdueAt(utcNow)
             ? TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, utcNow)
-            : request.Status == BorrowRequestStatus.Returned && request.ReturnDateUtc.HasValue
-                ? TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, request.ReturnDateUtc.Value)
+            : (request.Status == BorrowRequestStatus.Returned || request.Status == BorrowRequestStatus.ReturnRequested) && returnEffectiveUtc.HasValue
+                ? TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, returnEffectiveUtc.Value)
                 : 0;
 
         return new BorrowingHistoryRowViewModel
@@ -940,6 +1030,7 @@ public sealed class DashboardAndReportService : IDashboardAndReportService
         {
             BorrowRequestStatus.Pending => BorrowStatus.Pending,
             BorrowRequestStatus.Approved => BorrowStatus.Approved,
+            BorrowRequestStatus.ReturnRequested => BorrowStatus.ReturnRequested,
             BorrowRequestStatus.Rejected => BorrowStatus.Rejected,
             BorrowRequestStatus.Returned => BorrowStatus.Returned,
             BorrowRequestStatus.Cancelled => BorrowStatus.Cancelled,

@@ -100,6 +100,43 @@ public sealed class BookRepository : IBookRepository
             .ToList();
     }
 
+    public async Task<long> CountByCategoryAsync(
+        string categoryName,
+        bool includeArchived = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(categoryName))
+        {
+            return 0;
+        }
+
+        var regex = new BsonRegularExpression($"^{Regex.Escape(categoryName.Trim())}$", "i");
+        var filter = includeArchived
+            ? Builders<Book>.Filter.Regex(b => b.Category, regex)
+            : Builders<Book>.Filter.And(
+                Builders<Book>.Filter.Eq(b => b.IsArchived, false),
+                Builders<Book>.Filter.Regex(b => b.Category, regex));
+
+        return await _books.CountDocumentsAsync(filter, cancellationToken: cancellationToken);
+    }
+
+    public async Task<long> UpdateCategoryNameAsync(
+        string oldCategoryName,
+        string newCategoryName,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(oldCategoryName) || string.IsNullOrWhiteSpace(newCategoryName))
+        {
+            return 0;
+        }
+
+        var regex = new BsonRegularExpression($"^{Regex.Escape(oldCategoryName.Trim())}$", "i");
+        var filter = Builders<Book>.Filter.Regex(b => b.Category, regex);
+        var update = Builders<Book>.Update.Set(b => b.Category, newCategoryName.Trim());
+        var result = await _books.UpdateManyAsync(filter, update, cancellationToken: cancellationToken);
+        return result.ModifiedCount;
+    }
+
     public async Task<Book> CreateAsync(Book book, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(book);
@@ -301,7 +338,8 @@ public sealed class BookRepository : IBookRepository
 
         if (!string.IsNullOrWhiteSpace(category))
         {
-            filters.Add(Builders<Book>.Filter.Eq(b => b.Category, category.Trim()));
+            var categoryRegex = new BsonRegularExpression($"^{Regex.Escape(category.Trim())}$", "i");
+            filters.Add(Builders<Book>.Filter.Regex(b => b.Category, categoryRegex));
         }
 
         if (onlyAvailable == true)

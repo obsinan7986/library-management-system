@@ -1,0 +1,52 @@
+@model PdfReaderViewModel
+@{
+    ViewData["Title"] = Model.ResourceTitle;
+    ViewData["PageHeader"] = "In-Page PDF Reader";
+}
+
+<section class="lms-card p-3 p-md-4 mb-3">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <span class="badge text-bg-primary">PDF Reader</span>
+                <span class="badge rounded-pill text-bg-info">@Model.AccessLabel</span>
+                @if (!string.IsNullOrWhiteSpace(Model.DaysLeftLabel))
+                {
+                    <span class="badge rounded-pill text-bg-success">@Model.DaysLeftLabel</span>
+                }
+                else if (Model.IsStaffPreview)
+                {
+                    <span class="badge rounded-pill text-bg-secondary">Staff Access</span>
+                }
+            </div>
+            <h1 class="h4 fw-bold mb-1">@Model.ResourceTitle</h1>
+            <p class="small text-muted-accessible mb-0">
+                Book: <strong>@Model.BookTitle</strong>
+                @if (!string.IsNullOrWhiteSpace(Model.DueAtEat))
+                {
+                    <span> &middot; Reading access active until @Model.DueAtEat</span>
+                }
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+            @if (User.IsInRole(nameof(LibraryManagementSystem.Web.Models.UserRole.Student)))
+            {
+                <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-primary btn-sm">My Books</a>
+            }
+            <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.BookId" asp-fragment="digital-resources" class="btn btn-outline-secondary btn-sm">
+                Back to Book Details
+            </a>
+        </div>
+    </div>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <iframe src="@Url.Action("ViewPdfStream", "Books", new { bookId = Model.BookId, resourceId = Model.ResourceId })#toolbar=1"
+            title="@Model.ResourceTitle"
+            class="lms-pdf-viewer-frame">
+        <p class="p-4 text-center text-muted-accessible">
+            Your browser does not support embedded PDF viewing.
+        </p>
+    </iframe>
+</section>

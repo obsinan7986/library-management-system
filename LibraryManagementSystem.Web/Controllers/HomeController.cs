@@ -21,6 +21,7 @@ public class HomeController : Controller
     private readonly IFineRepository? _fineRepository;
     private readonly ICoverImageService? _coverImageService;
     private readonly IReservationRepository? _reservationRepository;
+    private readonly ICategoryService? _categoryService;
     private readonly TimeProvider _timeProvider;
 
     public HomeController(ILogger<HomeController> logger)
@@ -38,7 +39,8 @@ public class HomeController : Controller
         IFineRepository fineRepository,
         TimeProvider timeProvider,
         ICoverImageService? coverImageService = null,
-        IReservationRepository? reservationRepository = null)
+        IReservationRepository? reservationRepository = null,
+        ICategoryService? categoryService = null)
     {
         _logger = logger;
         _bookRepository = bookRepository;
@@ -47,6 +49,7 @@ public class HomeController : Controller
         _fineRepository = fineRepository;
         _coverImageService = coverImageService;
         _reservationRepository = reservationRepository;
+        _categoryService = categoryService;
         _timeProvider = timeProvider;
     }
 
@@ -151,12 +154,12 @@ public class HomeController : Controller
 
         var bookLookup = allBooks.ToDictionary(b => b.Id, StringComparer.Ordinal);
         var heldByBookId = userRequests
-            .Where(r => r.Status is BorrowRequestStatus.Pending or BorrowRequestStatus.Approved)
+            .Where(r => r.Status is BorrowRequestStatus.Pending or BorrowRequestStatus.Approved or BorrowRequestStatus.ReturnRequested)
             .GroupBy(r => r.BookId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Status, StringComparer.Ordinal);
 
         var heldBookIds = heldByBookId.Keys.ToHashSet(StringComparer.Ordinal);
-        var activeOrPendingCount = userRequests.Count(r => r.Status is BorrowRequestStatus.Pending or BorrowRequestStatus.Approved);
+        var activeOrPendingCount = userRequests.Count(r => r.Status is BorrowRequestStatus.Pending or BorrowRequestStatus.Approved or BorrowRequestStatus.ReturnRequested);
         var hasOverdueLoan = userRequests.Any(r => r.IsOverdueAt(utcNow));
 
         var isBlockedFromBorrowAndReserve = isStudent && (
@@ -198,7 +201,7 @@ public class HomeController : Controller
             ? userRequests.Count(r => r.Status == BorrowRequestStatus.Pending)
             : pendingAll.Count;
         var myBorrowedCount = isStudent
-            ? userRequests.Count(r => r.Status == BorrowRequestStatus.Approved)
+            ? userRequests.Count(r => r.Status is BorrowRequestStatus.Approved or BorrowRequestStatus.ReturnRequested)
             : 0;
 
         var featuredBooks = allBooks
@@ -226,23 +229,46 @@ public class HomeController : Controller
             .Select(b => MapBookCard(b, isStudent, heldByBookId, globalStudentRestriction, waitingCountByBook, studentReservationsByBook, canCreateMoreReservations))
             .ToList();
 
-        var categories = allBooks
-            .Where(b => !string.IsNullOrWhiteSpace(b.Category))
-            .GroupBy(b => b.Category.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new HomeCategoryViewModel
-            {
-                Name = g.First().Category.Trim(),
-                BookCount = g.Count(),
-                AvailableCopies = g.Sum(x => x.AvailableCopies)
-            })
-            .OrderByDescending(c => c.BookCount)
-            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(8)
-            .ToList();
+        IReadOnlyList<HomeCategoryViewModel> categories;
+        if (_categoryService is not null)
+        {
+            var summaries = await _categoryService.GetAllWithCountsAsync(
+                includeInactive: false,
+                includeArchivedBooks: false,
+                cancellationToken);
+
+            categories = summaries
+                .Select(c => new HomeCategoryViewModel
+                {
+                    Name = c.Name,
+                    BookCount = c.BookCount,
+                    AvailableCopies = c.AvailableCopies
+                })
+                .OrderByDescending(c => c.BookCount)
+                .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList();
+        }
+        else
+        {
+            categories = allBooks
+                .Where(b => !string.IsNullOrWhiteSpace(b.Category))
+                .GroupBy(b => b.Category.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => new HomeCategoryViewModel
+                {
+                    Name = g.First().Category.Trim(),
+                    BookCount = g.Count(),
+                    AvailableCopies = g.Sum(x => x.AvailableCopies)
+                })
+                .OrderByDescending(c => c.BookCount)
+                .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList();
+        }
 
         var myBorrowings = userRequests
-            .Where(r => r.Status is BorrowRequestStatus.Approved or BorrowRequestStatus.Pending)
-            .OrderBy(r => r.Status == BorrowRequestStatus.Approved ? 0 : 1)
+            .Where(r => r.Status is BorrowRequestStatus.Approved or BorrowRequestStatus.ReturnRequested or BorrowRequestStatus.Pending)
+            .OrderBy(r => r.Status == BorrowRequestStatus.Approved ? 0 : r.Status == BorrowRequestStatus.ReturnRequested ? 1 : 2)
             .ThenBy(r => r.DueDateUtc ?? r.RequestDateUtc)
             .Take(5)
             .Select(r =>
@@ -250,9 +276,12 @@ public class HomeController : Controller
                 bookLookup.TryGetValue(r.BookId, out var book);
                 var status = r.IsOverdueAt(utcNow)
                     ? BorrowStatus.Overdue
-                    : r.Status == BorrowRequestStatus.Approved
-                        ? BorrowStatus.Approved
-                        : BorrowStatus.Pending;
+                    : r.Status switch
+                    {
+                        BorrowRequestStatus.Approved => BorrowStatus.Approved,
+                        BorrowRequestStatus.ReturnRequested => BorrowStatus.ReturnRequested,
+                        _ => BorrowStatus.Pending
+                    };
 
                 return new BorrowingHistoryRowViewModel
                 {
@@ -388,9 +417,12 @@ public class HomeController : Controller
         {
             if (hasHeld)
             {
-                restrictionReason = heldStatus == BorrowRequestStatus.Pending
-                    ? "Your borrow request is pending"
-                    : "Currently borrowed by you";
+                restrictionReason = heldStatus switch
+                {
+                    BorrowRequestStatus.Pending => "Your borrow request is pending",
+                    BorrowRequestStatus.ReturnRequested => "Return pending librarian confirmation",
+                    _ => "Currently borrowed by you"
+                };
             }
             else if (hasReservation)
             {

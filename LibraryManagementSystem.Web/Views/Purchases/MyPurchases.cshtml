@@ -1,0 +1,166 @@
+@model MyPurchasesViewModel
+@{
+    ViewData["Title"] = "My Purchases";
+    ViewData["PageHeader"] = "My Purchases";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-primary mb-2">Digital Library Downloads · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">My Purchases</h1>
+        <p class="small text-muted-accessible mb-0">
+            Completed purchases unlock lifetime download access from any verified session.
+        </p>
+    </div>
+    <a asp-controller="Books" asp-action="Index" class="btn btn-outline-primary">
+        Browse Catalog
+    </a>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-lg-4">
+        <div class="lms-card p-3">
+            <div class="small text-muted-accessible fw-semibold">Unlocked Resources</div>
+            <div class="fs-3 fw-bold mt-1">@Model.PaidCount</div>
+            <div class="small text-muted-accessible">Downloadable anytime</div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-4">
+        <div class="lms-card p-3">
+            <div class="small text-muted-accessible fw-semibold">Total Paid</div>
+            <div class="fs-3 fw-bold mt-1">@Model.Currency @Model.TotalSpentKes.ToString("N2")</div>
+            <div class="small text-muted-accessible">Across completed orders</div>
+        </div>
+    </div>
+</div>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Purchase History</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count record(s)</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Resource &amp; Book</th>
+                    <th scope="col">Reference</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Date (EAT)</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            You have not purchased any paid digital resources yet.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        var badgeClass = item.Status switch
+                        {
+                            LibraryManagementSystem.Web.Models.PurchaseStatus.Paid => "lms-status-approved",
+                            LibraryManagementSystem.Web.Models.PurchaseStatus.Failed => "lms-status-overdue",
+                            _ => "lms-status-pending"
+                        };
+                        var iconKind = item.Status switch
+                        {
+                            LibraryManagementSystem.Web.Models.PurchaseStatus.Paid => "paid",
+                            LibraryManagementSystem.Web.Models.PurchaseStatus.Failed => "overdue",
+                            _ => "pending"
+                        };
+                        <tr>
+                            <td>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="badge text-bg-primary">@item.ExtensionLabel</span>
+                                    <span class="fw-semibold">@item.ResourceTitle</span>
+                                </div>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="small text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                            </td>
+                            <td class="small text-nowrap"><code>@item.Reference</code></td>
+                            <td class="fw-semibold text-nowrap">@item.Currency @item.AmountKes.ToString("N2")</td>
+                            <td>
+                                <span class="lms-status-badge @badgeClass">
+                                    <partial name="_StatusIcon" model="iconKind" />
+                                    <span>@item.Status</span>
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(item.FailureReason))
+                                {
+                                    <div class="small text-danger mt-1">@item.FailureReason</div>
+                                }
+                            </td>
+                            <td class="small text-nowrap">
+                                @(item.Status == LibraryManagementSystem.Web.Models.PurchaseStatus.Paid ? item.CompletedAtEat : item.CreatedAtEat)
+                            </td>
+                            <td class="text-end">
+                                @if (item.Status == LibraryManagementSystem.Web.Models.PurchaseStatus.Paid)
+                                {
+                                    @if (item.ResourceKind == LibraryManagementSystem.Web.Models.DigitalResourceKind.File)
+                                    {
+                                        <a asp-controller="Books"
+                                           asp-action="DownloadResource"
+                                           asp-route-bookId="@item.BookId"
+                                           asp-route-resourceId="@item.ResourceId"
+                                           class="btn btn-primary btn-sm">
+                                            Download
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-controller="Books"
+                                           asp-action="OpenResourceLink"
+                                           asp-route-bookId="@item.BookId"
+                                           asp-route-resourceId="@item.ResourceId"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="btn btn-outline-primary btn-sm">
+                                            Open Link
+                                        </a>
+                                    }
+                                }
+                                else if (item.Status == LibraryManagementSystem.Web.Models.PurchaseStatus.Pending)
+                                {
+                                    <a asp-controller="Purchases"
+                                       asp-action="Simulate"
+                                       asp-route-id="@item.Id"
+                                       class="btn btn-outline-primary btn-sm">
+                                        Complete Payment
+                                    </a>
+                                }
+                                else
+                                {
+                                    <form asp-controller="Purchases"
+                                          asp-action="Checkout"
+                                          method="post"
+                                          class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="bookId" value="@item.BookId" />
+                                        <input type="hidden" name="resourceId" value="@item.ResourceId" />
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                            Retry Payment
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

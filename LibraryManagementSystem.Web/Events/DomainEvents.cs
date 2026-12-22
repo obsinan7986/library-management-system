@@ -75,6 +75,19 @@ public sealed record DueDateExtended(
     public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;
 }
 
+public sealed record ReturnRequested(
+    string BorrowRequestId,
+    string BookId,
+    string BookTitle,
+    string UserId,
+    string StudentName,
+    DateTime RequestedAtUtc,
+    DateTime? DueDateUtc) : IDomainEvent
+{
+    public Guid EventId { get; } = Guid.NewGuid();
+    public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;
+}
+
 public sealed record BookReturned(
     string BorrowRequestId,
     string BookId,
@@ -133,6 +146,18 @@ public sealed record DigitalFileDownloaded(
     string Title,
     string SafeFileName,
     string DownloadedByUserId) : IDomainEvent
+{
+    public Guid EventId { get; } = Guid.NewGuid();
+    public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;
+}
+
+public sealed record DigitalResourceFirstOpened(
+    string BookId,
+    string BookTitle,
+    string ResourceId,
+    string Title,
+    string BorrowRequestId,
+    string OpenedByUserId) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;
@@ -220,6 +245,24 @@ public sealed record ReservationExpired(
     string UserId,
     string StudentName,
     DateTime ExpiredAtUtc) : IDomainEvent
+{
+    public Guid EventId { get; } = Guid.NewGuid();
+    public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;
+}
+
+public sealed record PaymentCompleted(
+    string PurchaseId,
+    string Reference,
+    string BookId,
+    string BookTitle,
+    string ResourceId,
+    string ResourceTitle,
+    string UserId,
+    string BuyerName,
+    decimal AmountKes,
+    string Currency,
+    string Provider,
+    DateTime CompletedAtUtc) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAtUtc { get; } = DateTime.UtcNow;

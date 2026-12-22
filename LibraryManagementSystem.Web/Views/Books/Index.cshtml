@@ -18,16 +18,55 @@
                 Search by title, author, or ISBN, filter by category and availability, sort, and browse pages.
             </p>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="badge rounded-pill text-bg-secondary">@Model.TotalCount total matches</span>
+            <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary btn-sm">
+                Browse Categories
+            </a>
             @if (Model.CanManageBooks)
             {
+                <a asp-controller="Categories" asp-action="Manage" class="btn btn-outline-primary btn-sm">
+                    Manage Categories
+                </a>
                 <a asp-controller="Books" asp-action="Create" class="btn btn-primary btn-sm">
                     + Add Book
                 </a>
             }
         </div>
     </div>
+
+    @if (Model.CategoryChips.Count > 0)
+    {
+        <div class="lms-category-chips mb-3" role="navigation" aria-label="Quick category filter chips">
+            <a asp-controller="Books"
+               asp-action="Index"
+               asp-route-query="@Model.Query"
+               asp-route-availability="@Model.Availability"
+               asp-route-sortBy="@Model.SortBy"
+               asp-route-includeArchived="@Model.IncludeArchived"
+               class="lms-category-chip @(string.IsNullOrWhiteSpace(Model.SelectedCategory) ? "active" : "")">
+                <span>All Categories</span>
+            </a>
+            @foreach (var chip in Model.CategoryChips)
+            {
+                var isSelected = string.Equals(Model.SelectedCategory, chip.Name, StringComparison.OrdinalIgnoreCase);
+                <a asp-controller="Books"
+                   asp-action="Index"
+                   asp-route-query="@Model.Query"
+                   asp-route-category="@chip.Name"
+                   asp-route-availability="@Model.Availability"
+                   asp-route-sortBy="@Model.SortBy"
+                   asp-route-includeArchived="@Model.IncludeArchived"
+                   class="lms-category-chip @(isSelected ? "active" : "")">
+                    <span>@chip.Name</span>
+                    @if (chip.BookCount > 0)
+                    {
+                        <span class="lms-category-chip-count">@chip.BookCount</span>
+                    }
+                </a>
+            }
+        </div>
+    }
 
     <form asp-controller="Books" asp-action="Index" method="get" class="row g-3 align-items-end">
         <div class="col-12 col-md-4">

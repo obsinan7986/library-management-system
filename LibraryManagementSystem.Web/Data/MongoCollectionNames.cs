@@ -13,4 +13,6 @@ public static class MongoCollectionNames
     public const string ActivityLogs = "activity_logs";
     public const string DigitalResources = "digital_resources";
     public const string Reservations = "reservations";
+    public const string Categories = "categories";
+    public const string Purchases = "purchases";
 }

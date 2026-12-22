@@ -27,7 +27,9 @@ public sealed record BorrowRequestSummary(
     string? ExtensionReason = null,
     DateTime? ExtendedAtUtc = null,
     bool HasUnpaidFine = false,
-    string? ReservationId = null);
+    string? ReservationId = null,
+    bool IsDigitalLoan = false,
+    DateTime? ReturnRequestedAtUtc = null);
 
 public interface IBorrowService
 {

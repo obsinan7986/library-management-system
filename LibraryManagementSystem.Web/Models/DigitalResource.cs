@@ -9,6 +9,13 @@ public enum DigitalResourceKind
     Link = 1
 }
 
+public enum DigitalResourceAccessType
+{
+    BorrowToRead = 0,
+    Free = 1,
+    Paid = 2
+}
+
 /// <summary>
 /// Represents a downloadable digital file (stored in MongoDB GridFS) or an external online link attached to a book.
 /// </summary>
@@ -30,6 +37,8 @@ public class DigitalResource
     // File properties (Kind == DigitalResourceKind.File)
     public string? GridFsFileId { get; set; }
 
+    public string? StoredFileName { get; set; }
+
     public string? SafeFileName { get; set; }
 
     public string? DetectedExtension { get; set; }
@@ -43,6 +52,13 @@ public class DigitalResource
     public string? RightsConfirmedByUserId { get; set; }
 
     public DateTime? RightsConfirmedAtUtc { get; set; }
+
+    // Access tier (applies to files and online links)
+    [BsonRepresentation(BsonType.String)]
+    public DigitalResourceAccessType AccessType { get; set; } = DigitalResourceAccessType.BorrowToRead;
+
+    [BsonRepresentation(BsonType.Decimal128)]
+    public decimal? PriceKes { get; set; }
 
     // Online link property (Kind == DigitalResourceKind.Link)
     public string? Url { get; set; }

@@ -34,11 +34,12 @@
        aria-labelledby="appSidebarLabel">
     <div class="d-flex align-items-center justify-content-between p-3 border-bottom">
         <a asp-controller="Home" asp-action="Index" class="d-flex align-items-center gap-2 text-decoration-none text-reset">
-            <span class="lms-brand-badge" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-                    <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783" />
-                </svg>
-            </span>
+            <img src="~/images/library-emblem.svg"
+                 alt="City Central Library emblem"
+                 class="lms-brand-emblem"
+                 width="42"
+                 height="42"
+                 decoding="async" />
             <div>
                 <div id="appSidebarLabel" class="fw-bold lh-sm">City Central</div>
                 <div class="small text-muted-accessible">Library System</div>
@@ -60,6 +61,14 @@
                 <path d="M8.707 1.5a1 1 0 0 0-1.414 0L.646 8.146a.5.5 0 0 0 .708.708L2 8.207V13.5A1.5 1.5 0 0 0 3.5 15h9a1.5 1.5 0 0 0 1.5-1.5V8.207l.646.647a.5.5 0 0 0 .708-.708L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293z" />
             </svg>
             <span>Home</span>
+        </a>
+        <a asp-controller="Categories" asp-action="Browse"
+           class="@LinkClass("Categories", "Browse")"
+           aria-current="@AriaCurrent("Categories", "Browse")">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5z" />
+            </svg>
+            <span>Browse by Category</span>
         </a>
 
         @if (isAuthenticated)
@@ -83,6 +92,15 @@
                         <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm10-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1" />
                     </svg>
                     <span>Add Book</span>
+                </a>
+                <a asp-controller="Categories" asp-action="Manage"
+                   class="@LinkClass("Categories", "Manage")"
+                   aria-current="@AriaCurrent("Categories", "Manage")">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3 2v4.586l7 7L14.586 9l-7-7zM2 2a1 1 0 0 1 1-1h4.586a1 1 0 0 1 .707.293l7 7a1 1 0 0 1 0 1.414l-4.586 4.586a1 1 0 0 1-1.414 0l-7-7A1 1 0 0 1 2 6.586z" />
+                        <path d="M5.5 5a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1m0 1a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3" />
+                    </svg>
+                    <span>Manage Categories</span>
                 </a>
             }
 
@@ -153,6 +171,14 @@
                         <path d="M5 10.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m0-2a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m-2 5A1.5 1.5 0 0 1 1.5 12V3A1.5 1.5 0 0 1 3 1.5h10A1.5 1.5 0 0 1 14.5 3v9a1.5 1.5 0 0 1-1.5 1.5z" />
                     </svg>
                     <span>Active Loans &amp; Returns</span>
+                </a>
+                <a asp-controller="Borrowings" asp-action="ReturnRequests"
+                   class="@LinkClass("Borrowings", "ReturnRequests")"
+                   aria-current="@AriaCurrent("Borrowings", "ReturnRequests")">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M14.5 1.5a.5.5 0 0 1 .5.5v4.8a2.5 2.5 0 0 1-2.5 2.5H2.707l3.347 3.346a.5.5 0 0 1-.708.708l-4.2-4.2a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 8.3H12.5A1.5 1.5 0 0 0 14 6.8V2a.5.5 0 0 1 .5-.5" />
+                    </svg>
+                    <span>Return Requests</span>
                 </a>
                 <a asp-controller="Reservations" asp-action="Queues"
                    class="@LinkClass("Reservations")"
@@ -225,6 +251,14 @@
                     </svg>
                     <span>Active Loans &amp; Returns</span>
                 </a>
+                <a asp-controller="Borrowings" asp-action="ReturnRequests"
+                   class="@LinkClass("Borrowings", "ReturnRequests")"
+                   aria-current="@AriaCurrent("Borrowings", "ReturnRequests")">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M14.5 1.5a.5.5 0 0 1 .5.5v4.8a2.5 2.5 0 0 1-2.5 2.5H2.707l3.347 3.346a.5.5 0 0 1-.708.708l-4.2-4.2a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 8.3H12.5A1.5 1.5 0 0 0 14 6.8V2a.5.5 0 0 1 .5-.5" />
+                    </svg>
+                    <span>Return Requests</span>
+                </a>
                 <a asp-controller="Reservations" asp-action="Queues"
                    class="@LinkClass("Reservations")"
                    aria-current="@AriaCurrent("Reservations")">
@@ -267,6 +301,14 @@
             }
 
             <div class="lms-nav-section mt-2">My Account</div>
+            <a asp-controller="Purchases" asp-action="MyPurchases"
+               class="@LinkClass("Purchases")"
+               aria-current="@AriaCurrent("Purchases")">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M0 1.5A.5.5 0 0 1 .5 1H2a.5.5 0 0 1 .485.379L2.89 3H14.5a.5.5 0 0 1 .49.598l-1 5a.5.5 0 0 1-.465.401l-9.397.472L4.415 11H13a.5.5 0 0 1 0 1H4a.5.5 0 0 1-.491-.408L2.01 3.607 1.61 2H.5a.5.5 0 0 1-.5-.5M3.102 4l.84 4.479 9.144-.459L13.89 4zM5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4m7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4" />
+                </svg>
+                <span>My Purchases</span>
+            </a>
             <a asp-controller="Notifications" asp-action="Index"
                class="@LinkClass("Notifications")"
                aria-current="@AriaCurrent("Notifications")">

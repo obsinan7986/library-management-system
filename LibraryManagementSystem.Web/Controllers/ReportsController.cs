@@ -27,12 +27,19 @@ public class ReportsController : Controller
         string? status = null,
         CancellationToken cancellationToken = default)
     {
+        var isAdmin = User?.IsInRole(nameof(UserRole.Admin)) == true;
+        if (tab == ReportTab.Sales && !isAdmin)
+        {
+            return Forbid();
+        }
+
         var model = await _dashboardAndReportService.GetReportAsync(
             tab,
             fromDate,
             toDate,
             status,
             cancellationToken);
+        model.IsAdmin = isAdmin;
 
         return View(model);
     }
@@ -45,6 +52,11 @@ public class ReportsController : Controller
         string? status = null,
         CancellationToken cancellationToken = default)
     {
+        if (tab == ReportTab.Sales && User?.IsInRole(nameof(UserRole.Admin)) != true)
+        {
+            return Forbid();
+        }
+
         var (content, fileName) = await _dashboardAndReportService.ExportReportCsvAsync(
             tab,
             fromDate,

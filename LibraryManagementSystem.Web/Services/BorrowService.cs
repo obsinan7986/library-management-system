@@ -23,6 +23,7 @@ public sealed class BorrowService : IBorrowService
     private readonly ILogger<BorrowService> _logger;
     private readonly IReservationRepository? _reservationRepository;
     private readonly IReservationService? _reservationService;
+    private readonly IDigitalResourceRepository? _digitalResourceRepository;
 
     public BorrowService(
         IBorrowRequestRepository borrowRequestRepository,
@@ -35,7 +36,8 @@ public sealed class BorrowService : IBorrowService
         TimeProvider? timeProvider = null,
         IOptions<FineSettings>? fineSettings = null,
         IReservationRepository? reservationRepository = null,
-        IReservationService? reservationService = null)
+        IReservationService? reservationService = null,
+        IDigitalResourceRepository? digitalResourceRepository = null)
     {
         _borrowRequestRepository = borrowRequestRepository;
         _bookRepository = bookRepository;
@@ -48,6 +50,7 @@ public sealed class BorrowService : IBorrowService
         _fineSettings = fineSettings ?? Options.Create(new FineSettings());
         _reservationRepository = reservationRepository;
         _reservationService = reservationService;
+        _digitalResourceRepository = digitalResourceRepository;
     }
 
     public async Task<ServiceResult<BorrowRequest>> RequestBorrowAsync(
@@ -100,7 +103,11 @@ public sealed class BorrowService : IBorrowService
             }
         }
 
-        if (book.AvailableCopies <= 0)
+        var isDigitalOnlyBook = book.TotalCopies == 0
+            && _digitalResourceRepository is not null
+            && (await _digitalResourceRepository.GetByBookIdAsync(book.Id, cancellationToken)).Count > 0;
+
+        if (!isDigitalOnlyBook && book.AvailableCopies <= 0)
         {
             return ServiceResult<BorrowRequest>.Fail("No available copies remain for this book. You can reserve it instead.");
         }
@@ -122,7 +129,8 @@ public sealed class BorrowService : IBorrowService
             BookId = book.Id,
             UserId = student.Id,
             Status = BorrowRequestStatus.Pending,
-            RequestDateUtc = now
+            RequestDateUtc = now,
+            IsDigitalLoan = isDigitalOnlyBook
         };
 
         await _borrowRequestRepository.CreateAsync(request, cancellationToken);
@@ -206,7 +214,16 @@ public sealed class BorrowService : IBorrowService
         }
 
         var usesHeldCopy = !string.IsNullOrWhiteSpace(request.ReservationId);
-        if (usesHeldCopy)
+        var isDigitalLoan = request.IsDigitalLoan
+            || (book.TotalCopies == 0
+                && _digitalResourceRepository is not null
+                && (await _digitalResourceRepository.GetByBookIdAsync(book.Id, cancellationToken)).Count > 0);
+
+        if (isDigitalLoan)
+        {
+            // Digital-only loans do not consume a physical copy.
+        }
+        else if (usesHeldCopy)
         {
             var consumed = await _bookRepository.TryConsumeHeldCopyAsync(book.Id, cancellationToken);
             if (!consumed)
@@ -233,13 +250,16 @@ public sealed class BorrowService : IBorrowService
 
         if (!approved)
         {
-            if (usesHeldCopy)
+            if (!isDigitalLoan)
             {
-                await _bookRepository.TryIncrementHeldCopiesAsync(book.Id, cancellationToken);
-            }
-            else
-            {
-                await _bookRepository.TryIncrementAvailableCopiesAsync(book.Id, cancellationToken);
+                if (usesHeldCopy)
+                {
+                    await _bookRepository.TryIncrementHeldCopiesAsync(book.Id, cancellationToken);
+                }
+                else
+                {
+                    await _bookRepository.TryIncrementAvailableCopiesAsync(book.Id, cancellationToken);
+                }
             }
 
             return ServiceResult<BorrowRequest>.Fail("This borrow request has already been processed.");
@@ -371,7 +391,9 @@ public sealed class BorrowService : IBorrowService
             var isOverdue = req.IsOverdueAt(utcNow);
             var daysLateEat = req.Status == BorrowRequestStatus.Approved
                 ? TimeZoneHelper.CalculateDaysLateEat(req.DueDateUtc, utcNow)
-                : 0;
+                : req.Status == BorrowRequestStatus.ReturnRequested && req.ReturnRequestedAtUtc.HasValue
+                    ? TimeZoneHelper.CalculateDaysLateEat(req.DueDateUtc, req.ReturnRequestedAtUtc.Value)
+                    : 0;
             var accruedKes = daysLateEat * dailyRate;
 
             results.Add(new BorrowRequestSummary(
@@ -399,7 +421,9 @@ public sealed class BorrowService : IBorrowService
                 req.ExtensionReason,
                 req.ExtendedAtUtc,
                 HasUnpaidFine: false,
-                ReservationId: req.ReservationId));
+                ReservationId: req.ReservationId,
+                IsDigitalLoan: req.IsDigitalLoan || (book?.TotalCopies == 0),
+                ReturnRequestedAtUtc: req.ReturnRequestedAtUtc));
         }
 
         return results;

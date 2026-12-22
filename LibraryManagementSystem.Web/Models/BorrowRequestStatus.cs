@@ -7,6 +7,7 @@ public enum BorrowRequestStatus
 {
     Pending,
     Approved,
+    ReturnRequested,
     Rejected,
     Returned,
     Cancelled

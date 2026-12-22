@@ -3,6 +3,7 @@ using LibraryManagementSystem.Web.Models;
 using LibraryManagementSystem.Web.Repositories;
 using LibraryManagementSystem.Web.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace LibraryManagementSystem.Web.ViewModels;
 
@@ -33,6 +34,8 @@ public sealed class BookListViewModel
     public bool HasNextPage => Page < TotalPages;
 
     public IReadOnlyList<string> Categories { get; set; } = Array.Empty<string>();
+
+    public IReadOnlyList<CategoryCardViewModel> CategoryChips { get; set; } = Array.Empty<CategoryCardViewModel>();
 
     public IReadOnlyList<BookCardViewModel> Books { get; set; } = Array.Empty<BookCardViewModel>();
 
@@ -84,9 +87,73 @@ public sealed class DigitalResourceViewModel
 
     public string? Url { get; set; }
 
+    public DigitalResourceAccessType AccessType { get; set; } = DigitalResourceAccessType.BorrowToRead;
+
+    public decimal? PriceKes { get; set; }
+
     public bool RightsConfirmed { get; set; }
 
     public string CreatedAtEat { get; set; } = string.Empty;
+
+    public string AccessLabel => AccessType switch
+    {
+        DigitalResourceAccessType.Free => "Free",
+        DigitalResourceAccessType.Paid => PriceKes.HasValue
+            ? $"Paid · KES {PriceKes.Value:N2}"
+            : "Paid",
+        _ => "Borrow to Read"
+    };
+
+    public string AccessBadgeClass => AccessType switch
+    {
+        DigitalResourceAccessType.Free => "text-bg-success",
+        DigitalResourceAccessType.Paid => "text-bg-warning",
+        _ => "text-bg-info"
+    };
+
+    public bool IsPdf =>
+        Kind == DigitalResourceKind.File
+        && string.Equals(ExtensionLabel, "PDF", StringComparison.OrdinalIgnoreCase);
+
+    public bool CanUserOpen { get; set; } = true;
+
+    public bool IsAccessEndedForUser { get; set; }
+
+    public bool IsPurchasedByUser { get; set; }
+
+    public string? AccessHint { get; set; }
+}
+
+public sealed class PdfReaderViewModel
+{
+    public string BookId { get; set; } = string.Empty;
+
+    public string BookTitle { get; set; } = string.Empty;
+
+    public string ResourceId { get; set; } = string.Empty;
+
+    public string ResourceTitle { get; set; } = string.Empty;
+
+    public string AccessLabel { get; set; } = "Borrow to Read";
+
+    public bool IsStaffPreview { get; set; }
+
+    public string? DueAtEat { get; set; }
+
+    public string? DaysLeftLabel { get; set; }
+}
+
+public sealed class AccessEndedViewModel
+{
+    public string BookId { get; set; } = string.Empty;
+
+    public string BookTitle { get; set; } = string.Empty;
+
+    public string ResourceTitle { get; set; } = string.Empty;
+
+    public bool IsAccessEnded { get; set; }
+
+    public string Message { get; set; } = string.Empty;
 }
 
 public sealed class BookFormViewModel
@@ -109,6 +176,8 @@ public sealed class BookFormViewModel
     [Required(ErrorMessage = "Category is required.")]
     [StringLength(80, MinimumLength = 2, ErrorMessage = "Category must be between 2 and 80 characters.")]
     public string Category { get; set; } = string.Empty;
+
+    public IReadOnlyList<SelectListItem> CategoryOptions { get; set; } = Array.Empty<SelectListItem>();
 
     [Required(ErrorMessage = "Description is required.")]
     [StringLength(2000, MinimumLength = 10, ErrorMessage = "Description must be between 10 and 2000 characters.")]

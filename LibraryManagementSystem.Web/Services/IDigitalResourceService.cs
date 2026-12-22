@@ -6,7 +6,18 @@ namespace LibraryManagementSystem.Web.Services;
 public sealed record DigitalResourceDownload(
     Stream Content,
     string ContentType,
-    string SafeFileName);
+    string SafeFileName,
+    bool IsPdf = false);
+
+public sealed record DigitalResourceAccessDecision(
+    bool Allowed,
+    bool IsAccessEnded,
+    bool ShouldOpenInlinePdf,
+    string? ErrorMessage,
+    DigitalResource? Resource = null,
+    Book? Book = null,
+    BorrowRequest? ActiveLoan = null,
+    bool RequiresPayment = false);
 
 public interface IDigitalResourceService
 {
@@ -16,12 +27,36 @@ public interface IDigitalResourceService
         string bookId,
         CancellationToken cancellationToken = default);
 
+    Task<DigitalResourceAccessDecision> AuthorizeOpenAsync(
+        string bookId,
+        string resourceId,
+        bool isStaff,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<DigitalResourceAccessDecision> PrepareViewerAsync(
+        string bookId,
+        string resourceId,
+        bool isStaff,
+        string actingUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<DigitalResourceDownload>> OpenFileContentAsync(
+        string bookId,
+        string resourceId,
+        bool isStaff,
+        string actingUserId,
+        bool inlinePdfOnly = false,
+        CancellationToken cancellationToken = default);
+
     Task<ServiceResult<DigitalResource>> AddFileAsync(
         string bookId,
         string? title,
         IFormFile? file,
         bool rightsConfirmed,
         string actingUserId,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<DigitalResource>> ReplaceFileAsync(
@@ -30,6 +65,8 @@ public interface IDigitalResourceService
         IFormFile? file,
         bool rightsConfirmed,
         string actingUserId,
+        DigitalResourceAccessType? accessType = null,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<DigitalResource>> AddLinkAsync(
@@ -37,6 +74,8 @@ public interface IDigitalResourceService
         string? title,
         string? url,
         string actingUserId,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<bool>> RemoveResourceAsync(

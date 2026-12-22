@@ -215,6 +215,26 @@ body {
   box-shadow: var(--lms-shadow-sm);
 }
 
+.lms-brand-emblem {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.18));
+}
+
+.lms-hero-emblem {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+}
+
 .lms-nav-section {
   font-size: 0.72rem;
   font-weight: 700;
@@ -1231,4 +1251,101 @@ body {
     padding: 0.25rem 0.5rem;
     font-size: 0.75rem;
   }
+}
+
+/* ==========================================================================
+   Catalog Category Chips & Browse by Category Cards
+   ========================================================================== */
+.lms-category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lms-category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--lms-border);
+  background-color: var(--lms-surface);
+  color: var(--lms-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  max-width: 100%;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.lms-category-chip:hover,
+.lms-category-chip:focus-visible {
+  border-color: var(--lms-primary);
+  background-color: var(--lms-primary-subtle);
+  color: var(--lms-primary-subtle-text);
+}
+
+.lms-category-chip.active {
+  border-color: var(--lms-primary);
+  background-color: var(--lms-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.lms-category-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background-color: rgba(15, 23, 42, 0.08);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.lms-category-chip.active .lms-category-chip-count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .lms-category-chip-count {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.lms-browse-category-card {
+  color: var(--lms-text);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.lms-browse-category-card:hover,
+.lms-browse-category-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--lms-gold);
+  box-shadow: var(--lms-shadow-md);
+  color: var(--lms-text);
+}
+
+.lms-browse-category-title,
+.lms-browse-category-desc {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.lms-browse-category-footer {
+  color: var(--lms-primary);
+}
+
+[data-bs-theme="dark"] .lms-browse-category-footer {
+  color: var(--lms-gold);
+}
+
+.lms-pdf-viewer-frame {
+  width: 100%;
+  height: 75vh;
+  min-height: 540px;
+  border: 0;
+  display: block;
+  background-color: var(--lms-surface-alt);
 }

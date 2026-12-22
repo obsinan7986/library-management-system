@@ -8,32 +8,41 @@ using Microsoft.AspNetCore.Http;
 namespace LibraryManagementSystem.Web.Services;
 
 /// <summary>
-/// Manages GridFS digital files (PDF, PPT, PPTX up to 20 MB) and HTTP/HTTPS external links attached to books.
+/// Manages GridFS digital files (PDF, DOC, DOCX, PPT, PPTX up to 20 MB), access tiers, and HTTP/HTTPS external links attached to books.
 /// </summary>
 public sealed class DigitalResourceService : IDigitalResourceService
 {
     private static readonly byte[] PdfSignature = [0x25, 0x50, 0x44, 0x46, 0x2D]; // %PDF-
-    private static readonly byte[] Ole2Signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]; // .ppt OLE2
-    private static readonly byte[] ZipSignature = [0x50, 0x4B, 0x03, 0x04]; // .pptx OOXML ZIP
+    private static readonly byte[] Ole2Signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]; // .doc / .ppt OLE2
+    private static readonly byte[] ZipSignature = [0x50, 0x4B, 0x03, 0x04]; // .docx / .pptx OOXML ZIP
 
     private readonly IBookRepository _bookRepository;
     private readonly IDigitalResourceRepository _resourceRepository;
     private readonly IDigitalFileStorage _fileStorage;
     private readonly IEventPublisher _eventPublisher;
     private readonly ILogger<DigitalResourceService> _logger;
+    private readonly IBorrowRequestRepository? _borrowRequestRepository;
+    private readonly IPurchaseRepository? _purchaseRepository;
+    private readonly TimeProvider _timeProvider;
 
     public DigitalResourceService(
         IBookRepository bookRepository,
         IDigitalResourceRepository resourceRepository,
         IDigitalFileStorage fileStorage,
         IEventPublisher eventPublisher,
-        ILogger<DigitalResourceService> logger)
+        ILogger<DigitalResourceService> logger,
+        IBorrowRequestRepository? borrowRequestRepository = null,
+        TimeProvider? timeProvider = null,
+        IPurchaseRepository? purchaseRepository = null)
     {
         _bookRepository = bookRepository;
         _resourceRepository = resourceRepository;
         _fileStorage = fileStorage;
         _eventPublisher = eventPublisher;
         _logger = logger;
+        _borrowRequestRepository = borrowRequestRepository;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _purchaseRepository = purchaseRepository;
     }
 
     public Task<IReadOnlyList<DigitalResource>> GetForBookAsync(
@@ -49,6 +58,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
         IFormFile? file,
         bool rightsConfirmed,
         string actingUserId,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         var book = await _bookRepository.GetByIdAsync(bookId, cancellationToken);
@@ -61,6 +72,12 @@ public sealed class DigitalResourceService : IDigitalResourceService
         {
             return ServiceResult<DigitalResource>.Fail(
                 "You must confirm that the library has the right to share this file.");
+        }
+
+        var accessError = ValidateAccessPricing(accessType, priceKes, out var normalizedPrice);
+        if (accessError is not null)
+        {
+            return ServiceResult<DigitalResource>.Fail(accessError);
         }
 
         var validated = await ValidateAndInspectFileAsync(file, cancellationToken);
@@ -76,9 +93,11 @@ public sealed class DigitalResourceService : IDigitalResourceService
             return ServiceResult<DigitalResource>.Fail("Resource title must be between 2 and 150 characters.");
         }
 
+        var storedFileName = GenerateRandomStoredFileName(validated.Data.Extension);
+
         await using var uploadStream = validated.Data.Stream;
         var gridFsFileId = await _fileStorage.UploadAsync(
-            validated.Data.SafeFileName,
+            storedFileName,
             uploadStream,
             book.Id,
             validated.Data.ContentType,
@@ -92,6 +111,7 @@ public sealed class DigitalResourceService : IDigitalResourceService
             Kind = DigitalResourceKind.File,
             Title = cleanTitle,
             GridFsFileId = gridFsFileId,
+            StoredFileName = storedFileName,
             SafeFileName = validated.Data.SafeFileName,
             DetectedExtension = validated.Data.Extension,
             ContentType = validated.Data.ContentType,
@@ -99,6 +119,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
             RightsConfirmed = true,
             RightsConfirmedByUserId = actingUserId,
             RightsConfirmedAtUtc = now,
+            AccessType = accessType,
+            PriceKes = normalizedPrice,
             UploadedByUserId = actingUserId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -143,6 +165,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
         IFormFile? file,
         bool rightsConfirmed,
         string actingUserId,
+        DigitalResourceAccessType? accessType = null,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         var book = await _bookRepository.GetByIdAsync(bookId, cancellationToken);
@@ -163,6 +187,14 @@ public sealed class DigitalResourceService : IDigitalResourceService
                 "You must confirm that the library has the right to share this replacement file.");
         }
 
+        var effectiveAccessType = accessType ?? existing.AccessType;
+        var effectiveInputPrice = accessType.HasValue ? priceKes : existing.PriceKes;
+        var accessError = ValidateAccessPricing(effectiveAccessType, effectiveInputPrice, out var normalizedPrice);
+        if (accessError is not null)
+        {
+            return ServiceResult<DigitalResource>.Fail(accessError);
+        }
+
         var validated = await ValidateAndInspectFileAsync(file, cancellationToken);
         if (!validated.Succeeded || validated.Data is null)
         {
@@ -170,9 +202,11 @@ public sealed class DigitalResourceService : IDigitalResourceService
         }
 
         var oldGridFsId = existing.GridFsFileId;
+        var storedFileName = GenerateRandomStoredFileName(validated.Data.Extension);
+
         await using var uploadStream = validated.Data.Stream;
         var newGridFsFileId = await _fileStorage.UploadAsync(
-            validated.Data.SafeFileName,
+            storedFileName,
             uploadStream,
             book.Id,
             validated.Data.ContentType,
@@ -181,6 +215,7 @@ public sealed class DigitalResourceService : IDigitalResourceService
 
         var now = DateTime.UtcNow;
         existing.GridFsFileId = newGridFsFileId;
+        existing.StoredFileName = storedFileName;
         existing.SafeFileName = validated.Data.SafeFileName;
         existing.DetectedExtension = validated.Data.Extension;
         existing.ContentType = validated.Data.ContentType;
@@ -188,6 +223,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
         existing.RightsConfirmed = true;
         existing.RightsConfirmedByUserId = actingUserId;
         existing.RightsConfirmedAtUtc = now;
+        existing.AccessType = effectiveAccessType;
+        existing.PriceKes = normalizedPrice;
         existing.UpdatedAtUtc = now;
 
         var updated = await _resourceRepository.UpdateAsync(existing, cancellationToken);
@@ -223,6 +260,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
         string? title,
         string? url,
         string actingUserId,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         var book = await _bookRepository.GetByIdAsync(bookId, cancellationToken);
@@ -243,6 +282,12 @@ public sealed class DigitalResourceService : IDigitalResourceService
             return ServiceResult<DigitalResource>.Fail("Only valid http:// or https:// online links are allowed.");
         }
 
+        var accessError = ValidateAccessPricing(accessType, priceKes, out var normalizedPrice);
+        if (accessError is not null)
+        {
+            return ServiceResult<DigitalResource>.Fail(accessError);
+        }
+
         var now = DateTime.UtcNow;
         var resource = new DigitalResource
         {
@@ -250,6 +295,8 @@ public sealed class DigitalResourceService : IDigitalResourceService
             Kind = DigitalResourceKind.Link,
             Title = cleanTitle,
             Url = validatedUri.AbsoluteUri,
+            AccessType = accessType,
+            PriceKes = normalizedPrice,
             UploadedByUserId = actingUserId,
             CreatedAtUtc = now,
             UpdatedAtUtc = now
@@ -300,26 +347,182 @@ public sealed class DigitalResourceService : IDigitalResourceService
         return ServiceResult<bool>.Success(true);
     }
 
-    public async Task<ServiceResult<DigitalResourceDownload>> PrepareDownloadAsync(
+    public async Task<DigitalResourceAccessDecision> AuthorizeOpenAsync(
         string bookId,
         string resourceId,
-        bool canViewArchived,
+        bool isStaff,
         string actingUserId,
         CancellationToken cancellationToken = default)
     {
-        var book = await _bookRepository.GetByIdAsync(bookId, cancellationToken);
-        if (book is null || (book.IsArchived && !canViewArchived))
+        if (string.IsNullOrWhiteSpace(actingUserId))
         {
-            return ServiceResult<DigitalResourceDownload>.Fail("Book was not found.");
+            return new DigitalResourceAccessDecision(
+                Allowed: false,
+                IsAccessEnded: false,
+                ShouldOpenInlinePdf: false,
+                ErrorMessage: "Please sign in to open digital resources.");
+        }
+
+        var book = await _bookRepository.GetByIdAsync(bookId, cancellationToken);
+        if (book is null || (book.IsArchived && !isStaff))
+        {
+            return new DigitalResourceAccessDecision(
+                Allowed: false,
+                IsAccessEnded: false,
+                ShouldOpenInlinePdf: false,
+                ErrorMessage: "Book was not found.");
         }
 
         var resource = await _resourceRepository.GetByIdAsync(resourceId, cancellationToken);
-        if (resource is null
-            || !string.Equals(resource.BookId, book.Id, StringComparison.Ordinal)
-            || resource.Kind != DigitalResourceKind.File
-            || string.IsNullOrWhiteSpace(resource.GridFsFileId))
+        if (resource is null || !string.Equals(resource.BookId, book.Id, StringComparison.Ordinal))
+        {
+            return new DigitalResourceAccessDecision(
+                Allowed: false,
+                IsAccessEnded: false,
+                ShouldOpenInlinePdf: false,
+                ErrorMessage: "Requested digital resource was not found.");
+        }
+
+        var isInlinePdf = resource.Kind == DigitalResourceKind.File
+            && string.Equals(resource.DetectedExtension, ".pdf", StringComparison.OrdinalIgnoreCase);
+
+        if (isStaff)
+        {
+            return new DigitalResourceAccessDecision(
+                Allowed: true,
+                IsAccessEnded: false,
+                ShouldOpenInlinePdf: isInlinePdf,
+                ErrorMessage: null,
+                Resource: resource,
+                Book: book);
+        }
+
+        BorrowRequest? activeLoan = null;
+        if (resource.AccessType == DigitalResourceAccessType.BorrowToRead && _borrowRequestRepository is not null)
+        {
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var userRequests = await _borrowRequestRepository.GetByUserIdAsync(actingUserId, cancellationToken);
+            var bookLoans = userRequests
+                .Where(r => string.Equals(r.BookId, book.Id, StringComparison.Ordinal))
+                .ToList();
+
+            activeLoan = bookLoans.FirstOrDefault(r =>
+                r.Status == BorrowRequestStatus.Approved
+                && r.ReturnDateUtc is null
+                && r.DueDateUtc.HasValue
+                && utcNow <= r.DueDateUtc.Value);
+
+            if (activeLoan is null)
+            {
+                var hadCompletedOrExpiredLoan = bookLoans.Any(r =>
+                    r.Status == BorrowRequestStatus.Returned
+                    || (r.Status == BorrowRequestStatus.Approved
+                        && (r.ReturnDateUtc is not null || (r.DueDateUtc.HasValue && utcNow > r.DueDateUtc.Value))));
+
+                var message = hadCompletedOrExpiredLoan
+                    ? "Your reading access has ended because this book was returned or its due date has passed. Borrow the book again to continue reading."
+                    : "This Borrow-to-Read resource requires an active, approved loan of this book before its due date.";
+
+                return new DigitalResourceAccessDecision(
+                    Allowed: false,
+                    IsAccessEnded: hadCompletedOrExpiredLoan,
+                    ShouldOpenInlinePdf: isInlinePdf,
+                    ErrorMessage: message,
+                    Resource: resource,
+                    Book: book);
+            }
+        }
+        else if (resource.AccessType == DigitalResourceAccessType.Paid)
+        {
+            var isPaid = _purchaseRepository is not null
+                && await _purchaseRepository.HasPaidPurchaseAsync(actingUserId, resource.Id, cancellationToken);
+
+            if (!isPaid)
+            {
+                var priceLabel = resource.PriceKes.HasValue
+                    ? $"KES {resource.PriceKes.Value:N2}"
+                    : "payment";
+                return new DigitalResourceAccessDecision(
+                    Allowed: false,
+                    IsAccessEnded: false,
+                    ShouldOpenInlinePdf: isInlinePdf,
+                    ErrorMessage: $"Purchase required ({priceLabel}) to download this resource.",
+                    Resource: resource,
+                    Book: book,
+                    RequiresPayment: true);
+            }
+        }
+
+        return new DigitalResourceAccessDecision(
+            Allowed: true,
+            IsAccessEnded: false,
+            ShouldOpenInlinePdf: isInlinePdf,
+            ErrorMessage: null,
+            Resource: resource,
+            Book: book,
+            ActiveLoan: activeLoan);
+    }
+
+    public async Task<DigitalResourceAccessDecision> PrepareViewerAsync(
+        string bookId,
+        string resourceId,
+        bool isStaff,
+        string actingUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var decision = await AuthorizeOpenAsync(bookId, resourceId, isStaff, actingUserId, cancellationToken);
+        if (!decision.Allowed || decision.Resource is null || decision.Book is null)
+        {
+            return decision;
+        }
+
+        if (decision.Resource.Kind != DigitalResourceKind.File
+            || !string.Equals(decision.Resource.DetectedExtension, ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DigitalResourceAccessDecision(
+                Allowed: false,
+                IsAccessEnded: false,
+                ShouldOpenInlinePdf: false,
+                ErrorMessage: "The inline reader supports PDF documents only.",
+                Resource: decision.Resource,
+                Book: decision.Book,
+                ActiveLoan: decision.ActiveLoan);
+        }
+
+        if (decision.ActiveLoan is not null)
+        {
+            await TryPublishFirstOpenAsync(decision.ActiveLoan, decision.Book, decision.Resource, actingUserId, cancellationToken);
+        }
+
+        return decision;
+    }
+
+    public async Task<ServiceResult<DigitalResourceDownload>> OpenFileContentAsync(
+        string bookId,
+        string resourceId,
+        bool isStaff,
+        string actingUserId,
+        bool inlinePdfOnly = false,
+        CancellationToken cancellationToken = default)
+    {
+        var decision = await AuthorizeOpenAsync(bookId, resourceId, isStaff, actingUserId, cancellationToken);
+        if (!decision.Allowed || decision.Resource is null || decision.Book is null)
+        {
+            return ServiceResult<DigitalResourceDownload>.Fail(decision.ErrorMessage ?? "Access denied.");
+        }
+
+        var book = decision.Book;
+        var resource = decision.Resource;
+        if (resource.Kind != DigitalResourceKind.File || string.IsNullOrWhiteSpace(resource.GridFsFileId))
         {
             return ServiceResult<DigitalResourceDownload>.Fail("Requested digital file was not found.");
+        }
+
+        var ext = resource.DetectedExtension ?? ".pdf";
+        var isPdf = string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase);
+        if (inlinePdfOnly && !isPdf)
+        {
+            return ServiceResult<DigitalResourceDownload>.Fail("Inline reader supports PDF documents only.");
         }
 
         var stream = await _fileStorage.OpenDownloadStreamAsync(resource.GridFsFileId, cancellationToken);
@@ -328,7 +531,11 @@ public sealed class DigitalResourceService : IDigitalResourceService
             return ServiceResult<DigitalResourceDownload>.Fail("The stored file could not be found in GridFS.");
         }
 
-        var ext = resource.DetectedExtension ?? ".pdf";
+        if (decision.ActiveLoan is not null)
+        {
+            await TryPublishFirstOpenAsync(decision.ActiveLoan, book, resource, actingUserId, cancellationToken);
+        }
+
         var safeFileName = SanitizeFileName(resource.SafeFileName ?? resource.Title, ext);
         var contentType = ResolveContentType(ext);
 
@@ -337,7 +544,54 @@ public sealed class DigitalResourceService : IDigitalResourceService
             cancellationToken);
 
         return ServiceResult<DigitalResourceDownload>.Success(
-            new DigitalResourceDownload(stream, contentType, safeFileName));
+            new DigitalResourceDownload(stream, contentType, safeFileName, isPdf));
+    }
+
+    public Task<ServiceResult<DigitalResourceDownload>> PrepareDownloadAsync(
+        string bookId,
+        string resourceId,
+        bool canViewArchived,
+        string actingUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return OpenFileContentAsync(
+            bookId,
+            resourceId,
+            isStaff: canViewArchived,
+            actingUserId: actingUserId,
+            inlinePdfOnly: false,
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task TryPublishFirstOpenAsync(
+        BorrowRequest activeLoan,
+        Book book,
+        DigitalResource resource,
+        string actingUserId,
+        CancellationToken cancellationToken)
+    {
+        if (_borrowRequestRepository is null)
+        {
+            return;
+        }
+
+        var isFirstOpen = await _borrowRequestRepository.TryRecordResourceFirstOpenAsync(
+            activeLoan.Id,
+            resource.Id,
+            cancellationToken);
+
+        if (isFirstOpen)
+        {
+            await _eventPublisher.PublishAsync(
+                new DigitalResourceFirstOpened(
+                    book.Id,
+                    book.Title,
+                    resource.Id,
+                    resource.Title,
+                    activeLoan.Id,
+                    actingUserId),
+                cancellationToken);
+        }
     }
 
     public static bool TryValidateHttpUrl(string? url, out Uri validatedUri)
@@ -429,9 +683,9 @@ public sealed class DigitalResourceService : IDigitalResourceService
         }
 
         var declaredExt = Path.GetExtension(file.FileName)?.ToLowerInvariant();
-        if (declaredExt is not (".pdf" or ".ppt" or ".pptx"))
+        if (declaredExt is not (".pdf" or ".doc" or ".docx" or ".ppt" or ".pptx"))
         {
-            return ServiceResult<ValidatedDigitalFile>.Fail("Only PDF, PPT, and PPTX files are allowed.");
+            return ServiceResult<ValidatedDigitalFile>.Fail("Only PDF, DOC, DOCX, PPT, and PPTX files are allowed.");
         }
 
         var bufferStream = new MemoryStream();
@@ -467,8 +721,10 @@ public sealed class DigitalResourceService : IDigitalResourceService
         var matchesContent = declaredExt switch
         {
             ".pdf" => HasPrefix(bufferStream, PdfSignature),
+            ".doc" => HasPrefix(bufferStream, Ole2Signature),
+            ".docx" => IsValidOpenXmlArchive(bufferStream, "word/"),
             ".ppt" => HasPrefix(bufferStream, Ole2Signature),
-            ".pptx" => IsValidPptxArchive(bufferStream),
+            ".pptx" => IsValidOpenXmlArchive(bufferStream, "ppt/"),
             _ => false
         };
 
@@ -510,7 +766,7 @@ public sealed class DigitalResourceService : IDigitalResourceService
         return header.AsSpan().SequenceEqual(signature);
     }
 
-    private static bool IsValidPptxArchive(Stream stream)
+    private static bool IsValidOpenXmlArchive(Stream stream, string requiredFolderPrefix)
     {
         if (!HasPrefix(stream, ZipSignature))
         {
@@ -523,10 +779,10 @@ public sealed class DigitalResourceService : IDigitalResourceService
             using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var hasContentTypes = archive.Entries.Any(e =>
                 string.Equals(e.FullName, "[Content_Types].xml", StringComparison.OrdinalIgnoreCase));
-            var hasPptFolder = archive.Entries.Any(e =>
-                e.FullName.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase));
+            var hasRequiredFolder = archive.Entries.Any(e =>
+                e.FullName.StartsWith(requiredFolderPrefix, StringComparison.OrdinalIgnoreCase));
 
-            return hasContentTypes && hasPptFolder;
+            return hasContentTypes && hasRequiredFolder;
         }
         catch (InvalidDataException)
         {
@@ -537,10 +793,48 @@ public sealed class DigitalResourceService : IDigitalResourceService
     private static string ResolveContentType(string extension) => extension.ToLowerInvariant() switch
     {
         ".pdf" => "application/pdf",
+        ".doc" => "application/msword",
+        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ".ppt" => "application/vnd.ms-powerpoint",
         ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         _ => "application/octet-stream"
     };
+
+    private static string GenerateRandomStoredFileName(string normalizedExtension)
+    {
+        var ext = normalizedExtension.StartsWith('.') ? normalizedExtension.ToLowerInvariant() : $".{normalizedExtension.ToLowerInvariant()}";
+        return $"{Guid.NewGuid():N}{ext}";
+    }
+
+    private static string? ValidateAccessPricing(
+        DigitalResourceAccessType accessType,
+        decimal? priceKes,
+        out decimal? normalizedPrice)
+    {
+        normalizedPrice = null;
+
+        if (!Enum.IsDefined(accessType))
+        {
+            return "Select a valid resource access type.";
+        }
+
+        if (accessType == DigitalResourceAccessType.Paid)
+        {
+            if (!priceKes.HasValue || priceKes.Value <= 0m)
+            {
+                return "Enter a price in KES greater than 0 for Paid resources.";
+            }
+
+            if (priceKes.Value > 100_000m)
+            {
+                return "Price in KES cannot exceed 100,000.";
+            }
+
+            normalizedPrice = decimal.Round(priceKes.Value, 2, MidpointRounding.AwayFromZero);
+        }
+
+        return null;
+    }
 
     private static string NormalizeTitle(string? title, string fallbackBaseName)
     {

@@ -18,9 +18,18 @@
     <div class="lms-home-hero-overlay p-3 p-sm-4 p-md-5">
         <div class="row w-100 align-items-center g-4">
             <div class="col-lg-9 col-xl-8 text-white">
-                <span class="lms-home-eyebrow mb-3">
-                    City Central University Library
-                </span>
+                <div class="d-inline-flex align-items-center gap-3 mb-3">
+                    <img src="~/images/library-emblem.svg"
+                         alt=""
+                         class="lms-hero-emblem"
+                         width="52"
+                         height="52"
+                         aria-hidden="true"
+                         decoding="async" />
+                    <span class="lms-home-eyebrow mb-0">
+                        City Central University Library
+                    </span>
+                </div>
                 <h1 class="display-5 fw-bold mb-3 text-white">
                     Discover. Learn. Grow.
                 </h1>
@@ -239,8 +248,8 @@
             <div class="lms-home-section-kicker mb-1">Browse by Subject</div>
             <h2 class="h4 fw-bold mb-0">Explore Book Categories</h2>
         </div>
-        <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary btn-sm">
-            All Categories
+        <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary btn-sm">
+            Browse All Categories
         </a>
     </div>
 

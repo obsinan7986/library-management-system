@@ -41,6 +41,26 @@ public interface IBorrowRequestRepository
         string librarianUserId,
         DateTime returnDateUtc,
         CancellationToken cancellationToken = default);
+    Task<bool> TryRequestReturnAsync(
+        string requestId,
+        string studentUserId,
+        DateTime returnRequestedAtUtc,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> TryCancelReturnRequestAsync(
+        string requestId,
+        string studentUserId,
+        DateTime cancelledAtUtc,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> TryReturnDigitalAsync(
+        string requestId,
+        string studentUserId,
+        DateTime returnDateUtc,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> TryConfirmReturnRequestedAsync(
+        string requestId,
+        string librarianUserId,
+        DateTime confirmedAtUtc,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
     Task<bool> TryMarkOverdueNotifiedAsync(
         string requestId,
         DateTime notifiedAtUtc,
@@ -60,6 +80,10 @@ public interface IBorrowRequestRepository
         string reason,
         string librarianUserId,
         DateTime extendedAtUtc,
+        CancellationToken cancellationToken = default) => Task.FromResult(false);
+    Task<bool> TryRecordResourceFirstOpenAsync(
+        string borrowRequestId,
+        string resourceId,
         CancellationToken cancellationToken = default) => Task.FromResult(false);
     Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default);
 }

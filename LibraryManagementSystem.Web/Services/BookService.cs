@@ -17,6 +17,7 @@ public sealed class BookService : IBookService
     private readonly ILogger<BookService> _logger;
     private readonly IReservationRepository? _reservationRepository;
     private readonly IReservationService? _reservationService;
+    private readonly ICategoryRepository? _categoryRepository;
     private readonly TimeProvider _timeProvider;
 
     public BookService(
@@ -27,7 +28,8 @@ public sealed class BookService : IBookService
         ILogger<BookService> logger,
         IReservationRepository? reservationRepository = null,
         IReservationService? reservationService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ICategoryRepository? categoryRepository = null)
     {
         _bookRepository = bookRepository;
         _borrowRequestRepository = borrowRequestRepository;
@@ -37,6 +39,7 @@ public sealed class BookService : IBookService
         _reservationRepository = reservationRepository;
         _reservationService = reservationService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _categoryRepository = categoryRepository;
     }
 
     public Task<PagedResult<Book>> SearchBooksAsync(
@@ -90,12 +93,18 @@ public sealed class BookService : IBookService
             return ServiceResult<Book>.Fail("Total copies cannot be negative.");
         }
 
+        var categoryResult = await ResolveAndValidateCategoryAsync(input.Category, null, cancellationToken);
+        if (!categoryResult.Succeeded || string.IsNullOrWhiteSpace(categoryResult.Data))
+        {
+            return ServiceResult<Book>.Fail(categoryResult.ErrorMessage ?? "Invalid category.");
+        }
+
         var book = new Book
         {
             Title = (input.Title ?? string.Empty).Trim(),
             Author = (input.Author ?? string.Empty).Trim(),
             Isbn = normalizedIsbn,
-            Category = (input.Category ?? string.Empty).Trim(),
+            Category = categoryResult.Data,
             Summary = (input.Description ?? string.Empty).Trim(),
             PublishedYear = input.PublicationYear,
             ShelfLocation = (input.ShelfLocation ?? string.Empty).Trim(),
@@ -156,10 +165,16 @@ public sealed class BookService : IBookService
                 $"Total copies ({input.TotalCopies}) cannot be less than currently borrowed or reserved copies ({allocated}).");
         }
 
+        var categoryResult = await ResolveAndValidateCategoryAsync(input.Category, book.Category, cancellationToken);
+        if (!categoryResult.Succeeded || string.IsNullOrWhiteSpace(categoryResult.Data))
+        {
+            return ServiceResult<Book>.Fail(categoryResult.ErrorMessage ?? "Invalid category.");
+        }
+
         book.Title = (input.Title ?? string.Empty).Trim();
         book.Author = (input.Author ?? string.Empty).Trim();
         book.Isbn = normalizedIsbn;
-        book.Category = (input.Category ?? string.Empty).Trim();
+        book.Category = categoryResult.Data;
         book.Summary = (input.Description ?? string.Empty).Trim();
         book.PublishedYear = input.PublicationYear;
         book.ShelfLocation = (input.ShelfLocation ?? string.Empty).Trim();
@@ -217,6 +232,40 @@ public sealed class BookService : IBookService
         }, cancellationToken);
 
         return ServiceResult<Book>.Success(book);
+    }
+
+    private async Task<ServiceResult<string>> ResolveAndValidateCategoryAsync(
+        string? rawCategory,
+        string? existingBookCategory,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawCategory))
+        {
+            return ServiceResult<string>.Fail("Category is required.");
+        }
+
+        var display = Category.NormalizeDisplayName(rawCategory);
+        if (_categoryRepository is null)
+        {
+            return ServiceResult<string>.Success(display);
+        }
+
+        var key = Category.NormalizeKey(display);
+        var matched = await _categoryRepository.GetByNormalizedNameAsync(key, cancellationToken);
+        if (matched is null)
+        {
+            return ServiceResult<string>.Fail($"Category '{display}' does not exist. Select a valid category.");
+        }
+
+        var keepingExisting = !string.IsNullOrWhiteSpace(existingBookCategory)
+            && string.Equals(Category.NormalizeKey(existingBookCategory), matched.NormalizedName, StringComparison.Ordinal);
+
+        if (!matched.IsActive && !keepingExisting)
+        {
+            return ServiceResult<string>.Fail($"Category '{matched.Name}' is inactive. Select an active category.");
+        }
+
+        return ServiceResult<string>.Success(matched.Name);
     }
 
     public async Task<ServiceResult<Book>> ArchiveBookAsync(

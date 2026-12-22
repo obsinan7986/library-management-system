@@ -6,6 +6,7 @@ using LibraryManagementSystem.Web.Services;
 using LibraryManagementSystem.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace LibraryManagementSystem.Web.Controllers;
 
@@ -21,17 +22,26 @@ public class BooksController : Controller
     private readonly ICoverImageService _coverImageService;
     private readonly IDigitalResourceService? _digitalResourceService;
     private readonly IReservationService? _reservationService;
+    private readonly ICategoryService? _categoryService;
+    private readonly IPurchaseService? _purchaseService;
+    private readonly TimeProvider _timeProvider;
 
     public BooksController(
         IBookService bookService,
         ICoverImageService coverImageService,
         IDigitalResourceService? digitalResourceService = null,
-        IReservationService? reservationService = null)
+        IReservationService? reservationService = null,
+        ICategoryService? categoryService = null,
+        TimeProvider? timeProvider = null,
+        IPurchaseService? purchaseService = null)
     {
         _bookService = bookService;
         _coverImageService = coverImageService;
         _digitalResourceService = digitalResourceService;
         _reservationService = reservationService;
+        _categoryService = categoryService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _purchaseService = purchaseService;
     }
 
     [HttpGet]
@@ -64,7 +74,39 @@ public class BooksController : Controller
             DefaultPageSize,
             cancellationToken);
 
-        var categories = await _bookService.GetCategoriesAsync(showArchived, cancellationToken);
+        IReadOnlyList<string> categories;
+        IReadOnlyList<CategoryCardViewModel> categoryChips;
+        if (_categoryService is not null)
+        {
+            var summaries = await _categoryService.GetAllWithCountsAsync(
+                includeInactive: showArchived,
+                includeArchivedBooks: showArchived,
+                cancellationToken);
+
+            var visibleSummaries = summaries
+                .Where(c => c.IsActive || c.BookCount > 0 || string.Equals(c.Name, category, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            categoryChips = visibleSummaries.Select(c => new CategoryCardViewModel
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Description = c.Description,
+                IsActive = c.IsActive,
+                BookCount = c.BookCount,
+                AvailableCopies = c.AvailableCopies
+            }).ToList();
+
+            categories = visibleSummaries
+                .Select(c => c.Name)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        else
+        {
+            categories = await _bookService.GetCategoriesAsync(showArchived, cancellationToken);
+            categoryChips = categories.Select(c => new CategoryCardViewModel { Name = c }).ToList();
+        }
         var bookIds = paged.Items.Select(b => b.Id).ToList();
         var waitingCounts = _reservationService is null
             ? new Dictionary<string, int>(StringComparer.Ordinal)
@@ -107,6 +149,7 @@ public class BooksController : Controller
             TotalPages = paged.TotalPages,
             TotalCount = paged.TotalCount,
             Categories = categories,
+            CategoryChips = categoryChips,
             Books = cards,
             Notice = ReadTempNotice()
         };
@@ -153,6 +196,42 @@ public class BooksController : Controller
         var card = MapToCard(book);
         card.WaitingCount = reservationState?.WaitingCount ?? 0;
 
+        var purchasedResourceIds = !canManage && !string.IsNullOrWhiteSpace(currentUserId) && _purchaseService is not null
+            ? await _purchaseService.GetPurchasedResourceIdsForUserAsync(currentUserId, cancellationToken)
+            : new HashSet<string>(StringComparer.Ordinal);
+
+        var resourceViewModels = new List<DigitalResourceViewModel>(resources.Count);
+        foreach (var resource in resources)
+        {
+            var vm = MapToResourceViewModel(resource);
+            if (!canManage && resource.AccessType == DigitalResourceAccessType.BorrowToRead && _digitalResourceService is not null)
+            {
+                var decision = await _digitalResourceService.AuthorizeOpenAsync(
+                    book.Id,
+                    resource.Id,
+                    isStaff: false,
+                    actingUserId: currentUserId,
+                    cancellationToken);
+
+                vm.CanUserOpen = decision.Allowed;
+                vm.IsAccessEndedForUser = decision.IsAccessEnded;
+                vm.AccessHint = decision.ErrorMessage;
+            }
+            else if (!canManage && resource.AccessType == DigitalResourceAccessType.Paid)
+            {
+                var isPurchased = purchasedResourceIds.Contains(resource.Id);
+                vm.IsPurchasedByUser = isPurchased;
+                vm.CanUserOpen = isPurchased;
+                vm.AccessHint = isPurchased ? "Purchased — available anytime." : null;
+            }
+            else
+            {
+                vm.CanUserOpen = true;
+            }
+
+            resourceViewModels.Add(vm);
+        }
+
         var model = new BookDetailsViewModel
         {
             Book = card,
@@ -163,7 +242,7 @@ public class BooksController : Controller
             StudentReservationStatus = reservationState?.ActiveReservation?.Status,
             StudentQueuePosition = reservationState?.QueuePosition,
             StudentReservationExpiresAtEat = TimeZoneHelper.FormatEastAfrica(reservationState?.ActiveReservation?.ExpiresAtUtc),
-            DigitalResources = resources.Select(MapToResourceViewModel).ToList(),
+            DigitalResources = resourceViewModels,
             PreviewNotice = ReadTempNotice(),
             RecentBorrowings = new BorrowTableViewModel
             {
@@ -179,6 +258,159 @@ public class BooksController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> ReadPdf(
+        string bookId,
+        string resourceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_digitalResourceService is null)
+        {
+            return NotFound();
+        }
+
+        var isStaff = CanManageBooks();
+        var actingUserId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var decision = await _digitalResourceService.PrepareViewerAsync(
+            bookId,
+            resourceId,
+            isStaff,
+            actingUserId,
+            cancellationToken);
+
+        ApplyNoStoreAndNoSniffHeaders();
+
+        if (!decision.Allowed || decision.Resource is null || decision.Book is null)
+        {
+            if (Response is not null)
+            {
+                Response.StatusCode = StatusCodes.Status403Forbidden;
+            }
+
+            return View("AccessEnded", new AccessEndedViewModel
+            {
+                BookId = bookId,
+                BookTitle = decision.Book?.Title ?? "Library Book",
+                ResourceTitle = decision.Resource?.Title ?? "Digital Resource",
+                IsAccessEnded = decision.IsAccessEnded,
+                Message = decision.ErrorMessage ?? "Reading access is unavailable for this resource."
+            });
+        }
+
+        var vm = MapToResourceViewModel(decision.Resource);
+        string? dueAtEat = null;
+        string? daysLeftLabel = null;
+        if (decision.ActiveLoan?.DueDateUtc is DateTime dueUtc)
+        {
+            dueAtEat = TimeZoneHelper.FormatEastAfrica(dueUtc, "MMM dd, yyyy HH:mm");
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var daysLeft = (TimeZoneHelper.ToEastAfricaDate(dueUtc).DayNumber - TimeZoneHelper.ToEastAfricaDate(utcNow).DayNumber);
+            daysLeftLabel = daysLeft switch
+            {
+                > 1 => $"{daysLeft} days left",
+                1 => "1 day left",
+                0 => "Due today",
+                _ => "Due date passed"
+            };
+        }
+
+        return View("ReadPdf", new PdfReaderViewModel
+        {
+            BookId = decision.Book.Id,
+            BookTitle = decision.Book.Title,
+            ResourceId = decision.Resource.Id,
+            ResourceTitle = decision.Resource.Title,
+            AccessLabel = vm.AccessLabel,
+            IsStaffPreview = isStaff,
+            DueAtEat = dueAtEat,
+            DaysLeftLabel = daysLeftLabel
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ViewPdfStream(
+        string bookId,
+        string resourceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_digitalResourceService is null)
+        {
+            return NotFound();
+        }
+
+        ApplyNoStoreAndNoSniffHeaders();
+        if (Response is not null)
+        {
+            Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+            Response.Headers["Content-Security-Policy"] =
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; object-src 'self' blob:; base-uri 'self'";
+        }
+
+        var isStaff = CanManageBooks();
+        var actingUserId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var result = await _digitalResourceService.OpenFileContentAsync(
+            bookId,
+            resourceId,
+            isStaff,
+            actingUserId,
+            inlinePdfOnly: true,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Data is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, result.ErrorMessage ?? "Your reading access has ended.");
+        }
+
+        if (Response is not null)
+        {
+            Response.Headers["Content-Disposition"] = $"inline; filename=\"{result.Data.SafeFileName}\"";
+        }
+
+        return File(result.Data.Content, "application/pdf");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> OpenResourceLink(
+        string bookId,
+        string resourceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_digitalResourceService is null)
+        {
+            return NotFound();
+        }
+
+        var isStaff = CanManageBooks();
+        var actingUserId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var decision = await _digitalResourceService.AuthorizeOpenAsync(
+            bookId,
+            resourceId,
+            isStaff,
+            actingUserId,
+            cancellationToken);
+
+        ApplyNoStoreAndNoSniffHeaders();
+
+        if (!decision.Allowed || decision.Resource is null || decision.Resource.Kind != DigitalResourceKind.Link || string.IsNullOrWhiteSpace(decision.Resource.Url))
+        {
+            if (Response is not null)
+            {
+                Response.StatusCode = StatusCodes.Status403Forbidden;
+            }
+
+            return View("AccessEnded", new AccessEndedViewModel
+            {
+                BookId = bookId,
+                BookTitle = decision.Book?.Title ?? "Library Book",
+                ResourceTitle = decision.Resource?.Title ?? "Online Resource",
+                IsAccessEnded = decision.IsAccessEnded,
+                Message = decision.ErrorMessage ?? "Access to this resource is restricted."
+            });
+        }
+
+        return Redirect(decision.Resource.Url);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> DownloadResource(
         string bookId,
         string resourceId,
@@ -189,11 +421,52 @@ public class BooksController : Controller
             return NotFound();
         }
 
-        var actingUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        ApplyNoStoreAndNoSniffHeaders();
+
+        var isStaff = CanManageBooks();
+        var actingUserId = User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var decision = await _digitalResourceService.AuthorizeOpenAsync(
+            bookId,
+            resourceId,
+            isStaff,
+            actingUserId,
+            cancellationToken);
+
+        if (!decision.Allowed)
+        {
+            if (decision.IsAccessEnded)
+            {
+                if (Response is not null)
+                {
+                    Response.StatusCode = StatusCodes.Status403Forbidden;
+                }
+
+                return View("AccessEnded", new AccessEndedViewModel
+                {
+                    BookId = bookId,
+                    BookTitle = decision.Book?.Title ?? "Library Book",
+                    ResourceTitle = decision.Resource?.Title ?? "Digital Resource",
+                    IsAccessEnded = true,
+                    Message = decision.ErrorMessage ?? "Your reading access has ended."
+                });
+            }
+
+            TempData["BookError"] = decision.ErrorMessage ?? "Digital file is unavailable.";
+            return RedirectToAction(nameof(Details), new { id = bookId });
+        }
+
+        if (decision.ShouldOpenInlinePdf
+            && !isStaff
+            && decision.Resource?.AccessType == DigitalResourceAccessType.BorrowToRead
+            && decision.ActiveLoan is not null)
+        {
+            return RedirectToAction(nameof(ReadPdf), new { bookId, resourceId });
+        }
+
         var result = await _digitalResourceService.PrepareDownloadAsync(
             bookId,
             resourceId,
-            CanManageBooks(),
+            isStaff,
             actingUserId,
             cancellationToken);
 
@@ -206,6 +479,19 @@ public class BooksController : Controller
         return File(result.Data.Content, result.Data.ContentType, result.Data.SafeFileName);
     }
 
+    private void ApplyNoStoreAndNoSniffHeaders()
+    {
+        if (Response is null)
+        {
+            return;
+        }
+
+        Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0";
+        Response.Headers["Pragma"] = "no-cache";
+        Response.Headers["Expires"] = "0";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+    }
+
     [HttpPost]
     [Authorize(Roles = $"{nameof(UserRole.Librarian)},{nameof(UserRole.Admin)}")]
     [ValidateAntiForgeryToken]
@@ -216,6 +502,8 @@ public class BooksController : Controller
         string? title,
         IFormFile? resourceFile,
         bool rightsConfirmed = false,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -230,10 +518,12 @@ public class BooksController : Controller
             resourceFile,
             rightsConfirmed,
             actingUserId,
+            accessType,
+            priceKes,
             cancellationToken);
 
         TempData[result.Succeeded ? "BookSuccess" : "BookError"] = result.Succeeded
-            ? $"Uploaded digital file '{result.Data!.Title}' ({result.Data.SafeFileName})."
+            ? $"Uploaded digital file '{result.Data!.Title}'."
             : result.ErrorMessage ?? "Unable to upload digital file.";
 
         return RedirectToAction(nameof(Details), new { id = bookId });
@@ -249,6 +539,8 @@ public class BooksController : Controller
         string resourceId,
         IFormFile? resourceFile,
         bool rightsConfirmed = false,
+        DigitalResourceAccessType? accessType = null,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -263,10 +555,12 @@ public class BooksController : Controller
             resourceFile,
             rightsConfirmed,
             actingUserId,
+            accessType,
+            priceKes,
             cancellationToken);
 
         TempData[result.Succeeded ? "BookSuccess" : "BookError"] = result.Succeeded
-            ? $"Replaced file for '{result.Data!.Title}' ({result.Data.SafeFileName})."
+            ? $"Replaced file for '{result.Data!.Title}'."
             : result.ErrorMessage ?? "Unable to replace digital file.";
 
         return RedirectToAction(nameof(Details), new { id = bookId });
@@ -279,6 +573,8 @@ public class BooksController : Controller
         string bookId,
         string? title,
         string? url,
+        DigitalResourceAccessType accessType = DigitalResourceAccessType.BorrowToRead,
+        decimal? priceKes = null,
         CancellationToken cancellationToken = default)
     {
         if (_digitalResourceService is null)
@@ -292,6 +588,8 @@ public class BooksController : Controller
             title,
             url,
             actingUserId,
+            accessType,
+            priceKes,
             cancellationToken);
 
         TempData[result.Succeeded ? "BookSuccess" : "BookError"] = result.Succeeded
@@ -330,9 +628,11 @@ public class BooksController : Controller
 
     [HttpGet]
     [Authorize(Roles = $"{nameof(UserRole.Librarian)},{nameof(UserRole.Admin)}")]
-    public IActionResult Create()
+    public async Task<IActionResult> Create(CancellationToken cancellationToken = default)
     {
-        return View(new BookFormViewModel());
+        var model = new BookFormViewModel();
+        await PopulateCategoryOptionsAsync(model, null, cancellationToken);
+        return View(model);
     }
 
     [HttpPost]
@@ -342,6 +642,7 @@ public class BooksController : Controller
     {
         if (!ModelState.IsValid)
         {
+            await PopulateCategoryOptionsAsync(model, null, cancellationToken);
             return View(model);
         }
 
@@ -352,6 +653,7 @@ public class BooksController : Controller
             if (!coverResult.Succeeded)
             {
                 ModelState.AddModelError(nameof(model.CoverImage), coverResult.ErrorMessage ?? "Invalid cover image.");
+                await PopulateCategoryOptionsAsync(model, null, cancellationToken);
                 return View(model);
             }
 
@@ -380,6 +682,7 @@ public class BooksController : Controller
                 Title = "Could Not Add Book",
                 Message = result.ErrorMessage ?? "Unable to save book."
             };
+            await PopulateCategoryOptionsAsync(model, null, cancellationToken);
             return View(model);
         }
 
@@ -414,6 +717,7 @@ public class BooksController : Controller
             IsArchived = book.IsArchived
         };
 
+        await PopulateCategoryOptionsAsync(model, book.Category, cancellationToken);
         return View(model);
     }
 
@@ -436,6 +740,7 @@ public class BooksController : Controller
 
         if (!ModelState.IsValid)
         {
+            await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
             return View(model);
         }
 
@@ -446,6 +751,7 @@ public class BooksController : Controller
             if (!coverResult.Succeeded)
             {
                 ModelState.AddModelError(nameof(model.CoverImage), coverResult.ErrorMessage ?? "Invalid cover image.");
+                await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
                 return View(model);
             }
 
@@ -475,6 +781,7 @@ public class BooksController : Controller
                 Title = "Could Not Update Book",
                 Message = result.ErrorMessage ?? "Unable to update book."
             };
+            await PopulateCategoryOptionsAsync(model, existing.Category, cancellationToken);
             return View(model);
         }
 
@@ -582,6 +889,8 @@ public class BooksController : Controller
                 : resource.DetectedExtension.TrimStart('.').ToUpperInvariant(),
             FormattedSize = FormatFileSize(resource.FileSizeBytes),
             Url = resource.Url,
+            AccessType = resource.AccessType,
+            PriceKes = resource.PriceKes,
             RightsConfirmed = resource.RightsConfirmed,
             CreatedAtEat = TimeZoneHelper.FormatEastAfrica(resource.CreatedAtUtc, "MMM dd, yyyy HH:mm")
         };
@@ -605,5 +914,37 @@ public class BooksController : Controller
         }
 
         return $"{bytes} B";
+    }
+
+    private async Task PopulateCategoryOptionsAsync(
+        BookFormViewModel model,
+        string? existingBookCategory,
+        CancellationToken cancellationToken)
+    {
+        var activeNames = _categoryService is not null
+            ? await _categoryService.GetActiveCategoryNamesAsync(cancellationToken)
+            : await _bookService.GetCategoriesAsync(includeArchived: true, cancellationToken);
+
+        var options = activeNames
+            .Select(name => new SelectListItem
+            {
+                Text = name,
+                Value = name,
+                Selected = string.Equals(model.Category, name, StringComparison.OrdinalIgnoreCase)
+            })
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(existingBookCategory)
+            && !options.Any(o => string.Equals(o.Value, existingBookCategory, StringComparison.OrdinalIgnoreCase)))
+        {
+            options.Add(new SelectListItem
+            {
+                Text = $"{existingBookCategory} (Inactive)",
+                Value = existingBookCategory,
+                Selected = string.Equals(model.Category, existingBookCategory, StringComparison.OrdinalIgnoreCase)
+            });
+        }
+
+        model.CategoryOptions = options;
     }
 }

@@ -1,5 +1,6 @@
 using LibraryManagementSystem.Web.Models;
 using LibraryManagementSystem.Web.Repositories;
+using LibraryManagementSystem.Web.Services;
 using LibraryManagementSystem.Web.Settings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -16,19 +17,22 @@ public sealed class DevelopmentDataSeeder
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly IOptions<SeedSettings> _seedSettings;
     private readonly ILogger<DevelopmentDataSeeder> _logger;
+    private readonly ICategoryService? _categoryService;
 
     public DevelopmentDataSeeder(
         IUserRepository userRepository,
         IBookRepository bookRepository,
         IPasswordHasher<User> passwordHasher,
         IOptions<SeedSettings> seedSettings,
-        ILogger<DevelopmentDataSeeder> logger)
+        ILogger<DevelopmentDataSeeder> logger,
+        ICategoryService? categoryService = null)
     {
         _userRepository = userRepository;
         _bookRepository = bookRepository;
         _passwordHasher = passwordHasher;
         _seedSettings = seedSettings;
         _logger = logger;
+        _categoryService = categoryService;
     }
 
     public async Task<SeedSummary> SeedAsync(CancellationToken cancellationToken = default)
@@ -65,6 +69,11 @@ public sealed class DevelopmentDataSeeder
 
             await _bookRepository.CreateAsync(book, cancellationToken);
             booksAdded++;
+        }
+
+        if (_categoryService is not null)
+        {
+            await _categoryService.MigrateExistingCategoriesAsync(cancellationToken);
         }
 
         _logger.LogInformation(

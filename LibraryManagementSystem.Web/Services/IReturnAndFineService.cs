@@ -7,6 +7,12 @@ public sealed record ReturnOutcome(
     Fine? CreatedFine,
     int DaysLateEat);
 
+public sealed record StudentReturnOutcome(
+    BorrowRequest BorrowRequest,
+    bool ReturnedImmediately,
+    Fine? CreatedFine,
+    int DaysLateEat);
+
 public sealed record FineSummary(
     string Id,
     string BorrowRequestId,
@@ -35,6 +41,25 @@ public interface IReturnAndFineService
         CancellationToken cancellationToken = default);
 
     Task<ServiceResult<ReturnOutcome>> ReturnBookAsync(
+        string requestId,
+        string librarianUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<StudentReturnOutcome>> RequestStudentReturnAsync(
+        string requestId,
+        string studentUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult> CancelStudentReturnRequestAsync(
+        string requestId,
+        string studentUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<BorrowRequestSummary>> SearchReturnRequestsAsync(
+        string? query = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ReturnOutcome>> ConfirmReturnRequestAsync(
         string requestId,
         string librarianUserId,
         CancellationToken cancellationToken = default);

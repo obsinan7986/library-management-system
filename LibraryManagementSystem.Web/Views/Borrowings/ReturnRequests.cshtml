@@ -1,0 +1,125 @@
+@model ReturnRequestsViewModel
+@{
+    ViewData["Title"] = "Return Requests";
+    ViewData["PageHeader"] = "Return Requests";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <span class="badge rounded-pill text-bg-warning mb-2">Circulation Desk · EAT (UTC+3)</span>
+        <h1 class="h3 fw-bold mb-1">Student Return Requests</h1>
+        <p class="small text-muted-accessible mb-0">
+            Confirm receipt of returned physical copies to restore inventory, advance reservation queues, and finalize any overdue fines using the student's return submission date.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-controller="Borrowings" asp-action="ActiveLoans" class="btn btn-outline-secondary">
+            Active Loans
+        </a>
+        <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-primary">
+            Manage Fines
+        </a>
+    </div>
+</div>
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <form asp-controller="Borrowings" asp-action="ReturnRequests" method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-9">
+            <label for="returnRequestsQuery" class="form-label small fw-semibold">Search Return Requests</label>
+            <input id="returnRequestsQuery"
+                   name="query"
+                   type="search"
+                   class="form-control"
+                   placeholder="Search by student name, email, book title, author, or ISBN..."
+                   value="@Model.Query" />
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+            <a asp-controller="Borrowings" asp-action="ReturnRequests" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 fw-bold mb-0">Awaiting Physical Receipt Confirmation</h2>
+        <span class="badge rounded-pill text-bg-secondary">@Model.Items.Count pending</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table lms-table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col" class="lms-col-wide">Student</th>
+                    <th scope="col" class="lms-col-wide">Book</th>
+                    <th scope="col">Due Date (EAT)</th>
+                    <th scope="col">Return Pressed (EAT)</th>
+                    <th scope="col">Status &amp; Fine Basis</th>
+                    <th scope="col" class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted-accessible">
+                            No student return requests are awaiting confirmation.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Items)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@item.StudentName</div>
+                                <div class="small text-muted-accessible">@item.StudentEmail</div>
+                            </td>
+                            <td>
+                                <a asp-controller="Books" asp-action="Details" asp-route-id="@item.BookId" class="fw-semibold text-decoration-none">
+                                    @item.BookTitle
+                                </a>
+                                <div class="small text-muted-accessible"><code>@item.BookIsbn</code></div>
+                            </td>
+                            <td class="small text-nowrap">@item.DueAtEat</td>
+                            <td class="small text-nowrap fw-medium">@item.ReturnRequestedAtEat</td>
+                            <td>
+                                <partial name="_StatusBadge" model="item.DisplayStatus" />
+                                @if (item.AccruedOverdueAmountKes > 0)
+                                {
+                                    <div class="small text-danger fw-semibold mt-1">
+                                        @item.DaysLateEat day(s) late · KES @item.AccruedOverdueAmountKes.ToString("N2")
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="small text-muted-accessible mt-1">On time at return press</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <form asp-controller="Borrowings"
+                                      asp-action="ConfirmReturnRequest"
+                                      method="post"
+                                      class="d-inline"
+                                      onsubmit="var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input type="hidden" name="query" value="@Model.Query" />
+                                    <button type="submit" class="btn btn-primary btn-sm">
+                                        Confirm Receipt
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

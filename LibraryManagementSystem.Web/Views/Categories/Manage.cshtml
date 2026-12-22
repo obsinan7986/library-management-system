@@ -1,0 +1,208 @@
+@model CategoryManageViewModel
+@{
+    ViewData["Title"] = "Manage Categories";
+    ViewData["PageHeader"] = "Manage Book Categories";
+    var totalCount = Model.Categories.Count;
+    var activeCount = Model.Categories.Count(c => c.IsActive);
+    var inactiveCount = totalCount - activeCount;
+    var categorizedBooks = Model.Categories.Sum(c => c.BookCount);
+}
+
+@if (Model.Notice is not null)
+{
+    <partial name="_AlertBanner" model="Model.Notice" />
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-muted-accessible">Total Categories</div>
+            <div class="fs-3 fw-bold">@totalCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-muted-accessible">Active</div>
+            <div class="fs-3 fw-bold text-success">@activeCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-muted-accessible">Inactive</div>
+            <div class="fs-3 fw-bold text-secondary">@inactiveCount</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-muted-accessible">Active Books Tagged</div>
+            <div class="fs-3 fw-bold">@categorizedBooks</div>
+        </div>
+    </div>
+</div>
+
+<section class="lms-card p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h1 class="h4 fw-bold mb-1">Add Category</h1>
+            <p class="small text-muted-accessible mb-0">
+                Category names are unique (case-insensitive). Librarians and Admins can rename, deactivate, or safely remove unused categories.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-controller="Categories" asp-action="Browse" class="btn btn-outline-secondary btn-sm">Browse by Category</a>
+            <a asp-controller="Books" asp-action="Create" class="btn btn-outline-primary btn-sm">+ Add Book</a>
+        </div>
+    </div>
+
+    <form asp-controller="Categories" asp-action="Create" method="post" class="row g-3 align-items-end" novalidate>
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+        <div class="col-12 col-md-4">
+            <label asp-for="NewCategory.Name" class="form-label fw-medium"></label>
+            <input asp-for="NewCategory.Name" class="form-control" placeholder="e.g. Cloud Computing" />
+            <span asp-validation-for="NewCategory.Name" class="text-danger small"></span>
+        </div>
+
+        <div class="col-12 col-md-6">
+            <label asp-for="NewCategory.Description" class="form-label fw-medium"></label>
+            <input asp-for="NewCategory.Description" class="form-control" placeholder="Optional short subject summary" />
+            <span asp-validation-for="NewCategory.Description" class="text-danger small"></span>
+        </div>
+
+        <div class="col-12 col-md-2 d-grid">
+            <button type="submit" class="btn btn-primary">Add Category</button>
+        </div>
+    </form>
+</section>
+
+<section class="lms-card overflow-hidden">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h2 class="h5 fw-bold mb-0">Catalog Categories</h2>
+        <span class="small text-muted-accessible">Categories assigned to any book (active or archived) cannot be deleted.</span>
+    </div>
+
+    @if (Model.Categories.Count == 0)
+    {
+        <div class="p-4 text-center text-muted-accessible">
+            No categories configured yet. Add your first category above.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="min-width: 260px;">Name &amp; Description</th>
+                        <th style="min-width: 110px;">Status</th>
+                        <th style="min-width: 130px;">Books</th>
+                        <th style="min-width: 340px;">Rename / Update Description</th>
+                        <th style="min-width: 200px;" class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var cat in Model.Categories)
+                    {
+                        var canDelete = cat.TotalBookCountIncludingArchived == 0;
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">@cat.Name</div>
+                                @if (!string.IsNullOrWhiteSpace(cat.Description))
+                                {
+                                    <div class="small text-muted-accessible">@cat.Description</div>
+                                }
+                            </td>
+                            <td>
+                                @if (cat.IsActive)
+                                {
+                                    <span class="lms-status-badge lms-status-approved">
+                                        <partial name="_StatusIcon" model='"available"' />
+                                        <span>Active</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="lms-status-badge lms-status-pending">
+                                        <partial name="_StatusIcon" model='"pending"' />
+                                        <span>Inactive</span>
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@cat.BookCount active</div>
+                                @if (cat.TotalBookCountIncludingArchived > cat.BookCount)
+                                {
+                                    <div class="small text-muted-accessible">@cat.TotalBookCountIncludingArchived total incl. archived</div>
+                                }
+                                <a asp-controller="Books" asp-action="Index" asp-route-category="@cat.Name" class="small text-decoration-none">
+                                    View books
+                                </a>
+                            </td>
+                            <td>
+                                <form asp-controller="Categories" asp-action="Rename" method="post" class="d-flex flex-column flex-xl-row gap-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="Id" value="@cat.Id" />
+                                    <input type="text"
+                                           name="NewName"
+                                           value="@cat.Name"
+                                           required
+                                           minlength="2"
+                                           maxlength="80"
+                                           class="form-control form-control-sm"
+                                           aria-label="New name for @cat.Name" />
+                                    <input type="text"
+                                           name="Description"
+                                           value="@cat.Description"
+                                           maxlength="300"
+                                           class="form-control form-control-sm"
+                                           placeholder="Description"
+                                           aria-label="Description for @cat.Name" />
+                                    <button type="submit" class="btn btn-outline-primary btn-sm flex-shrink-0">Save</button>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex flex-wrap justify-content-end gap-2">
+                                    <form asp-controller="Categories" asp-action="ToggleActive" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@cat.Id" />
+                                        <input type="hidden" name="activate" value="@(!cat.IsActive ? "true" : "false")" />
+                                        <button type="submit" class="btn @(cat.IsActive ? "btn-outline-warning" : "btn-outline-success") btn-sm">
+                                            @(cat.IsActive ? "Deactivate" : "Activate")
+                                        </button>
+                                    </form>
+
+                                    @if (canDelete)
+                                    {
+                                        <form asp-controller="Categories"
+                                              asp-action="Delete"
+                                              method="post"
+                                              class="d-inline"
+                                              data-confirm-message="Delete unused category permanently?">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@cat.Id" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <button type="button"
+                                                class="btn btn-outline-secondary btn-sm"
+                                                disabled
+                                                title="Categories with existing books cannot be deleted.">
+                                            In Use
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

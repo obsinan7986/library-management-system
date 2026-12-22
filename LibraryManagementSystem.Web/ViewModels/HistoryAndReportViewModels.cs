@@ -37,7 +37,8 @@ public enum ReportTab
 {
     Borrowing,
     Overdue,
-    Fines
+    Fines,
+    Sales
 }
 
 public sealed class OverdueReportRowViewModel
@@ -69,9 +70,27 @@ public sealed class FineReportRowViewModel
     public string SettledAtEat { get; set; } = "—";
 }
 
+public sealed class SalesReportRowViewModel
+{
+    public string PurchaseId { get; set; } = string.Empty;
+    public string Reference { get; set; } = string.Empty;
+    public string BookTitle { get; set; } = string.Empty;
+    public string ResourceTitle { get; set; } = string.Empty;
+    public string BuyerName { get; set; } = string.Empty;
+    public string BuyerEmail { get; set; } = string.Empty;
+    public decimal AmountKes { get; set; }
+    public string Currency { get; set; } = "KES";
+    public string Status { get; set; } = "Pending";
+    public string Provider { get; set; } = "Fake";
+    public string DateEat { get; set; } = "—";
+}
+
 public sealed class ReportsPageViewModel
 {
     public ReportTab ActiveTab { get; set; } = ReportTab.Borrowing;
+    public bool IsAdmin { get; set; }
+    public decimal TotalDigitalSalesKes { get; set; }
+    public int TotalPaidPurchasesCount { get; set; }
     public DateOnly? FromDate { get; set; }
     public DateOnly? ToDate { get; set; }
     public string? StatusFilter { get; set; }
@@ -83,4 +102,5 @@ public sealed class ReportsPageViewModel
     public IReadOnlyList<BorrowingHistoryRowViewModel> BorrowingRows { get; set; } = Array.Empty<BorrowingHistoryRowViewModel>();
     public IReadOnlyList<OverdueReportRowViewModel> OverdueRows { get; set; } = Array.Empty<OverdueReportRowViewModel>();
     public IReadOnlyList<FineReportRowViewModel> FineRows { get; set; } = Array.Empty<FineReportRowViewModel>();
+    public IReadOnlyList<SalesReportRowViewModel> SalesRows { get; set; } = Array.Empty<SalesReportRowViewModel>();
 }

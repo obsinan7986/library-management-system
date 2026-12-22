@@ -1,0 +1,39 @@
+@model AccessEndedViewModel
+@{
+    ViewData["Title"] = Model.IsAccessEnded ? "Reading Access Ended" : "Borrow Required";
+    ViewData["PageHeader"] = Model.IsAccessEnded ? "Reading Access Ended" : "Digital Resource Locked";
+}
+
+<div class="row justify-content-center py-4">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="lms-card p-4 p-md-5 text-center">
+            <span class="badge rounded-pill @(Model.IsAccessEnded ? "text-bg-warning" : "text-bg-secondary") mb-3">
+                @(Model.IsAccessEnded ? "Access Ended" : "Loan Required")
+            </span>
+            <h1 class="h3 fw-bold mb-2">
+                @(Model.IsAccessEnded ? "Reading access ended" : "Borrow this book to read")
+            </h1>
+            <p class="small text-muted-accessible mb-3">
+                <strong>@Model.ResourceTitle</strong> &middot; @Model.BookTitle
+            </p>
+            <div class="alert @(Model.IsAccessEnded ? "alert-warning" : "alert-info") text-start mb-4" role="status">
+                @Model.Message
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.BookId" class="btn btn-primary">
+                    View Book Details
+                </a>
+                @if (User.IsInRole(nameof(LibraryManagementSystem.Web.Models.UserRole.Student)))
+                {
+                    <a asp-controller="Borrowings" asp-action="MyBooks" class="btn btn-outline-secondary">
+                        My Books
+                    </a>
+                }
+                <a asp-controller="Books" asp-action="Index" class="btn btn-outline-secondary">
+                    Book Catalog
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

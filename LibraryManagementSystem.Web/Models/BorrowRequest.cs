@@ -56,6 +56,14 @@ public class BorrowRequest
 
     public string? ReservationId { get; set; }
 
+    public bool IsDigitalLoan { get; set; }
+
+    public DateTime? ReturnRequestedAtUtc { get; set; }
+
+    public DateTime? ReturnCancelledAtUtc { get; set; }
+
+    public List<string> OpenedDigitalResourceIds { get; set; } = [];
+
     /// <summary>
     /// Calculated property: a request is overdue when it is Approved and past its due date.
     /// </summary>

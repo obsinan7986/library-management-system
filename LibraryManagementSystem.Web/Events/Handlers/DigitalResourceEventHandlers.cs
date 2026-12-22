@@ -50,6 +50,29 @@ public sealed class DigitalFileDownloadedActivityLogHandler : IEventHandler<Digi
     }
 }
 
+public sealed class DigitalResourceFirstOpenedActivityLogHandler : IEventHandler<DigitalResourceFirstOpened>
+{
+    private readonly IActivityLogRepository _activityLogRepository;
+
+    public DigitalResourceFirstOpenedActivityLogHandler(IActivityLogRepository activityLogRepository)
+    {
+        _activityLogRepository = activityLogRepository;
+    }
+
+    public Task HandleAsync(DigitalResourceFirstOpened domainEvent, CancellationToken cancellationToken = default)
+    {
+        return _activityLogRepository.CreateAsync(new ActivityLog
+        {
+            ActorUserId = domainEvent.OpenedByUserId,
+            Action = nameof(DigitalResourceFirstOpened),
+            EntityType = nameof(Book),
+            EntityId = domainEvent.BookId,
+            Details = $"First opened digital resource '{domainEvent.Title}' for '{domainEvent.BookTitle}' during loan '{domainEvent.BorrowRequestId}'.",
+            TimestampUtc = domainEvent.OccurredAtUtc
+        }, cancellationToken);
+    }
+}
+
 public sealed class DigitalLinkAddedActivityLogHandler : IEventHandler<DigitalLinkAdded>
 {
     private readonly IActivityLogRepository _activityLogRepository;

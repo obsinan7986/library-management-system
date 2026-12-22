@@ -8,11 +8,15 @@
     {
         ReportTab.Overdue => "Overdue Books Report",
         ReportTab.Fines => "Fines Report",
+        ReportTab.Sales => "Digital Sales Report",
         _ => "Borrowing Activity Report"
     };
-    var statusOptions = Model.ActiveTab == ReportTab.Fines
-        ? new[] { "All", "Unpaid", "Paid", "Waived" }
-        : new[] { "All", "Pending", "Approved", "Overdue", "Returned", "Rejected", "Cancelled" };
+    var statusOptions = Model.ActiveTab switch
+    {
+        ReportTab.Fines => new[] { "All", "Unpaid", "Paid", "Waived" },
+        ReportTab.Sales => new[] { "All", "Paid", "Pending", "Failed" },
+        _ => new[] { "All", "Pending", "Approved", "ReturnRequested", "Overdue", "Returned", "Rejected", "Cancelled" }
+    };
 }
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4 lms-no-print">
@@ -58,7 +62,34 @@
            asp-route-fromDate="@fromValue"
            asp-route-toDate="@toValue">Fines Report</a>
     </li>
+    @if (Model.IsAdmin)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.ActiveTab == ReportTab.Sales ? "active" : "border")"
+               asp-action="Index"
+               asp-route-tab="@ReportTab.Sales"
+               asp-route-fromDate="@fromValue"
+               asp-route-toDate="@toValue">Digital Sales Report</a>
+        </li>
+    }
 </ul>
+
+@if (Model.IsAdmin)
+{
+    <div class="lms-card p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <span class="small text-muted-accessible fw-semibold">Admin Sales Total (All Time)</span>
+            <div class="fs-5 fw-bold">KES @Model.TotalDigitalSalesKes.ToString("N2")</div>
+            <div class="small text-muted-accessible">@Model.TotalPaidPurchasesCount paid digital purchase(s)</div>
+        </div>
+        @if (Model.ActiveTab != ReportTab.Sales)
+        {
+            <a asp-action="Index" asp-route-tab="@ReportTab.Sales" class="btn btn-outline-primary btn-sm">
+                View Sales Breakdown
+            </a>
+        }
+    </div>
+}
 
 <form method="get" asp-action="Index" class="lms-card p-3 p-md-4 mb-4 lms-no-print">
     <input type="hidden" name="tab" value="@Model.ActiveTab" />
@@ -206,6 +237,65 @@ else if (Model.ActiveTab == ReportTab.Overdue)
                                     </span>
                                 </td>
                                 <td class="text-end fw-bold text-danger">KES @row.AccruedFineKes.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else if (Model.ActiveTab == ReportTab.Sales)
+{
+    <section class="lms-card overflow-hidden">
+        @if (Model.SalesRows.Count == 0)
+        {
+            <div class="p-5 text-center text-muted-accessible">
+                <div class="fw-semibold mb-1">No digital sales records match the selected filters</div>
+                <p class="small mb-0">Try expanding the EAT date range or changing the purchase status filter.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table lms-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Reference</th>
+                            <th scope="col" class="lms-col-wide">Resource &amp; Book</th>
+                            <th scope="col">Buyer</th>
+                            <th scope="col">Date (EAT)</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.SalesRows)
+                        {
+                            var badgeClass = row.Status switch
+                            {
+                                "Paid" => "lms-status-approved",
+                                "Failed" => "lms-status-overdue",
+                                _ => "lms-status-pending"
+                            };
+                            <tr>
+                                <td><code>@row.Reference</code></td>
+                                <td>
+                                    <div class="fw-semibold">@row.ResourceTitle</div>
+                                    <div class="small text-muted-accessible">@row.BookTitle</div>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">@row.BuyerName</div>
+                                    <div class="small text-muted-accessible">@row.BuyerEmail</div>
+                                </td>
+                                <td class="small text-nowrap">@row.DateEat</td>
+                                <td>
+                                    <span class="lms-status-badge @badgeClass">
+                                        <partial name="_StatusIcon" model='@(row.Status == "Paid" ? "paid" : row.Status == "Failed" ? "overdue" : "pending")' />
+                                        <span>@row.Status</span>
+                                    </span>
+                                </td>
+                                <td class="text-end fw-bold">@row.Currency @row.AmountKes.ToString("N2")</td>
                             </tr>
                         }
                     </tbody>

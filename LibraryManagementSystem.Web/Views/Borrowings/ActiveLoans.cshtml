@@ -12,9 +12,14 @@
             Search active loans and record returns. Late returns generate one final fine of KES 20 per EAT calendar day late.
         </p>
     </div>
-    <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-primary">
-        Manage Fines
-    </a>
+    <div class="d-flex gap-2">
+        <a asp-controller="Borrowings" asp-action="ReturnRequests" class="btn btn-outline-secondary">
+            Return Requests
+        </a>
+        <a asp-controller="Fines" asp-action="Index" class="btn btn-outline-primary">
+            Manage Fines
+        </a>
+    </div>
 </div>
 
 @if (Model.Notice is not null)

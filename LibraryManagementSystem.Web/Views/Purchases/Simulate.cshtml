@@ -1,0 +1,69 @@
+@model FakeCheckoutViewModel
+@{
+    ViewData["Title"] = "Simulated Payment Checkout";
+    ViewData["PageHeader"] = "Digital Purchase Checkout";
+}
+
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-7">
+        <section class="lms-card p-4 p-md-5">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <span class="badge rounded-pill text-bg-warning">Provider: @Model.Provider (Simulation Only)</span>
+                <span class="small text-muted-accessible">Created: @Model.CreatedAtEat</span>
+            </div>
+
+            <h1 class="h3 fw-bold mb-2">Simulated Checkout</h1>
+            <p class="small text-muted-accessible mb-4">
+                No real money is charged, and no phone numbers or card details are collected or stored.
+            </p>
+
+            <div class="border rounded-3 p-3 p-md-4 mb-4 bg-body-tertiary">
+                <dl class="row mb-0 small g-2">
+                    <dt class="col-sm-4 text-muted-accessible">Reference</dt>
+                    <dd class="col-sm-8 fw-semibold mb-0"><code>@Model.Reference</code></dd>
+
+                    <dt class="col-sm-4 text-muted-accessible">Book</dt>
+                    <dd class="col-sm-8 fw-medium mb-0">@Model.BookTitle</dd>
+
+                    <dt class="col-sm-4 text-muted-accessible">Digital Resource</dt>
+                    <dd class="col-sm-8 fw-medium mb-0">@Model.ResourceTitle</dd>
+
+                    <dt class="col-sm-4 text-muted-accessible">Amount</dt>
+                    <dd class="col-sm-8 fs-5 fw-bold mb-0">@Model.Currency @Model.AmountKes.ToString("N2")</dd>
+                </dl>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <form asp-controller="Purchases"
+                      asp-action="SimulateResult"
+                      method="post"
+                      class="d-inline"
+                      onsubmit="var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="purchaseId" value="@Model.PurchaseId" />
+                    <input type="hidden" name="outcome" value="success" />
+                    <button type="submit" class="btn btn-success">
+                        Simulate Success
+                    </button>
+                </form>
+
+                <form asp-controller="Purchases"
+                      asp-action="SimulateResult"
+                      method="post"
+                      class="d-inline"
+                      onsubmit="var b = this.querySelector('button[type=submit]'); if (b) { b.disabled = true; } return true;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="purchaseId" value="@Model.PurchaseId" />
+                    <input type="hidden" name="outcome" value="fail" />
+                    <button type="submit" class="btn btn-outline-danger">
+                        Simulate Failure
+                    </button>
+                </form>
+
+                <a asp-controller="Books" asp-action="Details" asp-route-id="@Model.BookId" class="btn btn-outline-secondary ms-auto">
+                    Back to Book
+                </a>
+            </div>
+        </section>
+    </div>
+</div>

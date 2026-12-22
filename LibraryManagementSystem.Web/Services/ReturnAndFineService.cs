@@ -141,6 +141,11 @@ public sealed class ReturnAndFineService : IReturnAndFineService
             return ServiceResult<ReturnOutcome>.Fail("Borrow record was not found.");
         }
 
+        if (request.Status == BorrowRequestStatus.ReturnRequested)
+        {
+            return await ConfirmReturnRequestAsync(requestId, librarianUserId, cancellationToken);
+        }
+
         if (request.Status != BorrowRequestStatus.Approved)
         {
             return ServiceResult<ReturnOutcome>.Fail("This loan has already been returned or is not active.");
@@ -157,20 +162,24 @@ public sealed class ReturnAndFineService : IReturnAndFineService
             return ServiceResult<ReturnOutcome>.Fail("This loan has already been returned.");
         }
 
-        if (_reservationService is not null)
+        var book = await _bookRepository.GetByIdAsync(request.BookId, cancellationToken);
+        var isDigitalLoan = request.IsDigitalLoan || (book is not null && book.TotalCopies == 0);
+        if (!isDigitalLoan)
         {
-            await _reservationService.TryAllocateReturnedCopyAsync(request.BookId, now, cancellationToken);
-        }
-        else
-        {
-            await _bookRepository.TryIncrementAvailableCopiesAsync(request.BookId, cancellationToken);
+            if (_reservationService is not null)
+            {
+                await _reservationService.TryAllocateReturnedCopyAsync(request.BookId, now, cancellationToken);
+            }
+            else
+            {
+                await _bookRepository.TryIncrementAvailableCopiesAsync(request.BookId, cancellationToken);
+            }
         }
 
         request.Status = BorrowRequestStatus.Returned;
         request.ReturnDateUtc = now;
         request.ReturnedByUserId = librarianUserId;
 
-        var book = await _bookRepository.GetByIdAsync(request.BookId, cancellationToken);
         var student = await _userRepository.GetByIdAsync(request.UserId, cancellationToken);
         var bookTitle = book?.Title ?? "Book";
         var studentName = student?.FullName ?? "Student";
@@ -179,50 +188,13 @@ public sealed class ReturnAndFineService : IReturnAndFineService
             new BookReturned(request.Id, request.BookId, bookTitle, request.UserId, studentName, now),
             cancellationToken);
 
-        var daysLateEat = TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, now);
-        Fine? createdFine = null;
-
-        if (daysLateEat > 0)
-        {
-            var existingFine = await _fineRepository.GetByBorrowRequestIdAsync(request.Id, cancellationToken);
-            if (existingFine is null)
-            {
-                var settings = _fineSettings.Value;
-                var amount = daysLateEat * settings.DailyRateKes;
-
-                createdFine = new Fine
-                {
-                    BorrowRequestId = request.Id,
-                    UserId = request.UserId,
-                    Amount = amount,
-                    Currency = settings.Currency,
-                    Reason = $"Returned '{bookTitle}' {daysLateEat} day(s) late (due {TimeZoneHelper.FormatEastAfrica(request.DueDateUtc, "MMM dd, yyyy")}).",
-                    IsPaid = false,
-                    IsWaived = false,
-                    IssuedAtUtc = now
-                };
-
-                try
-                {
-                    await _fineRepository.CreateAsync(createdFine, cancellationToken);
-
-                    await _eventPublisher.PublishAsync(
-                        new FineCreated(
-                            createdFine.Id,
-                            request.Id,
-                            request.UserId,
-                            studentName,
-                            createdFine.Amount,
-                            createdFine.Reason),
-                        cancellationToken);
-                }
-                catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
-                {
-                    // Concurrent fine insertion hit ux_fines_borrow_request; reuse the existing fine without failing the return.
-                    createdFine = await _fineRepository.GetByBorrowRequestIdAsync(request.Id, cancellationToken);
-                }
-            }
-        }
+        var (createdFine, daysLateEat) = await IssueLateReturnFineIfNeededAsync(
+            request,
+            bookTitle,
+            studentName,
+            effectiveReturnUtc: now,
+            issuedAtUtc: now,
+            cancellationToken);
 
         _logger.LogInformation(
             "Librarian {LibrarianId} recorded return for request {RequestId} ({DaysLate} day(s) late).",
@@ -231,6 +203,371 @@ public sealed class ReturnAndFineService : IReturnAndFineService
             daysLateEat);
 
         return ServiceResult<ReturnOutcome>.Success(new ReturnOutcome(request, createdFine, daysLateEat));
+    }
+
+    public async Task<ServiceResult<StudentReturnOutcome>> RequestStudentReturnAsync(
+        string requestId,
+        string studentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var request = await _borrowRequestRepository.GetByIdAsync(requestId, cancellationToken);
+        if (request is null || !string.Equals(request.UserId, studentUserId, StringComparison.Ordinal))
+        {
+            return ServiceResult<StudentReturnOutcome>.Fail("Loan record was not found.");
+        }
+
+        if (request.Status == BorrowRequestStatus.ReturnRequested)
+        {
+            return ServiceResult<StudentReturnOutcome>.Fail("A return request is already awaiting librarian confirmation.");
+        }
+
+        if (request.Status != BorrowRequestStatus.Approved)
+        {
+            return ServiceResult<StudentReturnOutcome>.Fail("Only active approved loans can be returned.");
+        }
+
+        var book = await _bookRepository.GetByIdAsync(request.BookId, cancellationToken);
+        var student = await _userRepository.GetByIdAsync(request.UserId, cancellationToken);
+        var bookTitle = book?.Title ?? "Book";
+        var studentName = student?.FullName ?? "Student";
+        var isDigitalLoan = request.IsDigitalLoan || (book is not null && book.TotalCopies == 0);
+
+        if (isDigitalLoan)
+        {
+            var returnedDigital = await _borrowRequestRepository.TryReturnDigitalAsync(
+                request.Id,
+                studentUserId,
+                now,
+                cancellationToken);
+
+            if (!returnedDigital)
+            {
+                return ServiceResult<StudentReturnOutcome>.Fail("This digital loan has already been returned.");
+            }
+
+            request.IsDigitalLoan = true;
+            request.Status = BorrowRequestStatus.Returned;
+            request.ReturnRequestedAtUtc = now;
+            request.ReturnDateUtc = now;
+            request.ReturnedByUserId = studentUserId;
+
+            await _eventPublisher.PublishAsync(
+                new BookReturned(request.Id, request.BookId, bookTitle, request.UserId, studentName, now),
+                cancellationToken);
+
+            var (createdFine, daysLateEat) = await IssueLateReturnFineIfNeededAsync(
+                request,
+                bookTitle,
+                studentName,
+                effectiveReturnUtc: now,
+                issuedAtUtc: now,
+                cancellationToken);
+
+            _logger.LogInformation(
+                "Student {StudentId} returned digital loan {RequestId} immediately ({DaysLate} day(s) late).",
+                studentUserId,
+                request.Id,
+                daysLateEat);
+
+            return ServiceResult<StudentReturnOutcome>.Success(
+                new StudentReturnOutcome(request, ReturnedImmediately: true, createdFine, daysLateEat));
+        }
+
+        var requested = await _borrowRequestRepository.TryRequestReturnAsync(
+            request.Id,
+            studentUserId,
+            now,
+            cancellationToken);
+
+        if (!requested)
+        {
+            return ServiceResult<StudentReturnOutcome>.Fail("This loan already has a return request or was already returned.");
+        }
+
+        request.Status = BorrowRequestStatus.ReturnRequested;
+        request.ReturnRequestedAtUtc = now;
+
+        await _eventPublisher.PublishAsync(
+            new ReturnRequested(request.Id, request.BookId, bookTitle, request.UserId, studentName, now, request.DueDateUtc),
+            cancellationToken);
+
+        var currentDaysLate = TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, now);
+        _logger.LogInformation(
+            "Student {StudentId} requested physical return for loan {RequestId}.",
+            studentUserId,
+            request.Id);
+
+        return ServiceResult<StudentReturnOutcome>.Success(
+            new StudentReturnOutcome(request, ReturnedImmediately: false, CreatedFine: null, currentDaysLate));
+    }
+
+    public async Task<ServiceResult> CancelStudentReturnRequestAsync(
+        string requestId,
+        string studentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var request = await _borrowRequestRepository.GetByIdAsync(requestId, cancellationToken);
+        if (request is null || !string.Equals(request.UserId, studentUserId, StringComparison.Ordinal))
+        {
+            return ServiceResult.Fail("Return request was not found.");
+        }
+
+        if (request.Status == BorrowRequestStatus.Returned)
+        {
+            return ServiceResult.Fail("This return request has already been confirmed by a librarian and cannot be cancelled.");
+        }
+
+        if (request.Status != BorrowRequestStatus.ReturnRequested)
+        {
+            return ServiceResult.Fail("Only pending return requests can be cancelled.");
+        }
+
+        var cancelled = await _borrowRequestRepository.TryCancelReturnRequestAsync(
+            request.Id,
+            studentUserId,
+            now,
+            cancellationToken);
+
+        if (!cancelled)
+        {
+            return ServiceResult.Fail("This return request has already been confirmed or cancelled.");
+        }
+
+        var book = await _bookRepository.GetByIdAsync(request.BookId, cancellationToken);
+        await _activityLogRepository.CreateAsync(new ActivityLog
+        {
+            ActorUserId = studentUserId,
+            Action = "ReturnRequestCancelled",
+            EntityType = nameof(BorrowRequest),
+            EntityId = request.Id,
+            Details = $"Student cancelled return request for '{book?.Title ?? request.BookId}'.",
+            TimestampUtc = now
+        }, cancellationToken);
+
+        return ServiceResult.Success();
+    }
+
+    public async Task<IReadOnlyList<BorrowRequestSummary>> SearchReturnRequestsAsync(
+        string? query = null,
+        CancellationToken cancellationToken = default)
+    {
+        var requests = await _borrowRequestRepository.GetByStatusAsync(BorrowRequestStatus.ReturnRequested, cancellationToken);
+        var bookCache = new Dictionary<string, Book?>(StringComparer.Ordinal);
+        var userCache = new Dictionary<string, User?>(StringComparer.Ordinal);
+        var unpaidFineCache = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var dailyRate = _fineSettings.Value.DailyRateKes;
+        var results = new List<BorrowRequestSummary>();
+        var term = query?.Trim();
+        var fallbackNow = _timeProvider.GetUtcNow().UtcDateTime;
+
+        foreach (var req in requests)
+        {
+            if (!bookCache.TryGetValue(req.BookId, out var book))
+            {
+                book = await _bookRepository.GetByIdAsync(req.BookId, cancellationToken);
+                bookCache[req.BookId] = book;
+            }
+
+            if (!userCache.TryGetValue(req.UserId, out var student))
+            {
+                student = await _userRepository.GetByIdAsync(req.UserId, cancellationToken);
+                userCache[req.UserId] = student;
+            }
+
+            if (!string.IsNullOrWhiteSpace(term))
+            {
+                var matches =
+                    (book?.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (book?.Author.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (book?.Isbn.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (student?.FullName.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (student?.Email.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
+
+                if (!matches)
+                {
+                    continue;
+                }
+            }
+
+            if (!unpaidFineCache.TryGetValue(req.UserId, out var hasUnpaidFine))
+            {
+                hasUnpaidFine = await _fineRepository.HasUnpaidByUserAsync(req.UserId, cancellationToken);
+                unpaidFineCache[req.UserId] = hasUnpaidFine;
+            }
+
+            var returnBasisUtc = req.ReturnRequestedAtUtc ?? fallbackNow;
+            var daysLateEat = TimeZoneHelper.CalculateDaysLateEat(req.DueDateUtc, returnBasisUtc);
+            results.Add(new BorrowRequestSummary(
+                req.Id,
+                req.BookId,
+                book?.Title ?? "Unknown Book",
+                book?.Author ?? "Unknown Author",
+                book?.Isbn ?? string.Empty,
+                book?.AvailableCopies ?? 0,
+                book?.TotalCopies ?? 0,
+                req.UserId,
+                student?.FullName ?? "Unknown Student",
+                student?.Email ?? string.Empty,
+                req.Status,
+                IsOverdue: daysLateEat > 0,
+                daysLateEat,
+                daysLateEat * dailyRate,
+                req.RequestDateUtc,
+                req.BorrowDateUtc,
+                req.DueDateUtc,
+                req.ReturnDateUtc,
+                req.RejectionReason,
+                req.CancelledAtUtc,
+                req.ExtensionCount,
+                req.ExtensionReason,
+                req.ExtendedAtUtc,
+                hasUnpaidFine,
+                req.ReservationId,
+                req.IsDigitalLoan || (book?.TotalCopies == 0),
+                req.ReturnRequestedAtUtc));
+        }
+
+        return results.OrderBy(r => r.ReturnRequestedAtUtc ?? r.RequestDateUtc).ToList();
+    }
+
+    public async Task<ServiceResult<ReturnOutcome>> ConfirmReturnRequestAsync(
+        string requestId,
+        string librarianUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var request = await _borrowRequestRepository.GetByIdAsync(requestId, cancellationToken);
+        if (request is null)
+        {
+            return ServiceResult<ReturnOutcome>.Fail("Return request was not found.");
+        }
+
+        if (request.Status == BorrowRequestStatus.Returned)
+        {
+            return ServiceResult<ReturnOutcome>.Fail("This loan has already been returned.");
+        }
+
+        if (request.Status != BorrowRequestStatus.ReturnRequested)
+        {
+            return ServiceResult<ReturnOutcome>.Fail("This loan does not have an active pending return request.");
+        }
+
+        var confirmed = await _borrowRequestRepository.TryConfirmReturnRequestedAsync(
+            request.Id,
+            librarianUserId,
+            now,
+            cancellationToken);
+
+        if (!confirmed)
+        {
+            return ServiceResult<ReturnOutcome>.Fail("This return request has already been confirmed or cancelled.");
+        }
+
+        var book = await _bookRepository.GetByIdAsync(request.BookId, cancellationToken);
+        var isDigitalLoan = request.IsDigitalLoan || (book is not null && book.TotalCopies == 0);
+        if (!isDigitalLoan)
+        {
+            if (_reservationService is not null)
+            {
+                await _reservationService.TryAllocateReturnedCopyAsync(request.BookId, now, cancellationToken);
+            }
+            else
+            {
+                await _bookRepository.TryIncrementAvailableCopiesAsync(request.BookId, cancellationToken);
+            }
+        }
+
+        request.Status = BorrowRequestStatus.Returned;
+        request.ReturnDateUtc = now;
+        request.ReturnedByUserId = librarianUserId;
+
+        var student = await _userRepository.GetByIdAsync(request.UserId, cancellationToken);
+        var bookTitle = book?.Title ?? "Book";
+        var studentName = student?.FullName ?? "Student";
+        var fineBasisUtc = request.ReturnRequestedAtUtc ?? now;
+
+        await _eventPublisher.PublishAsync(
+            new BookReturned(request.Id, request.BookId, bookTitle, request.UserId, studentName, now),
+            cancellationToken);
+
+        var (createdFine, daysLateEat) = await IssueLateReturnFineIfNeededAsync(
+            request,
+            bookTitle,
+            studentName,
+            effectiveReturnUtc: fineBasisUtc,
+            issuedAtUtc: now,
+            cancellationToken);
+
+        _logger.LogInformation(
+            "Librarian {LibrarianId} confirmed receipt for return request {RequestId} ({DaysLate} day(s) late calculated as of {RequestedAtUtc:O}).",
+            librarianUserId,
+            request.Id,
+            daysLateEat,
+            fineBasisUtc);
+
+        return ServiceResult<ReturnOutcome>.Success(new ReturnOutcome(request, createdFine, daysLateEat));
+    }
+
+    private async Task<(Fine? CreatedFine, int DaysLateEat)> IssueLateReturnFineIfNeededAsync(
+        BorrowRequest request,
+        string bookTitle,
+        string studentName,
+        DateTime effectiveReturnUtc,
+        DateTime issuedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var daysLateEat = TimeZoneHelper.CalculateDaysLateEat(request.DueDateUtc, effectiveReturnUtc);
+        if (daysLateEat <= 0)
+        {
+            return (null, 0);
+        }
+
+        var existingFine = await _fineRepository.GetByBorrowRequestIdAsync(request.Id, cancellationToken);
+        if (existingFine is not null)
+        {
+            return (null, daysLateEat);
+        }
+
+        var settings = _fineSettings.Value;
+        var amount = daysLateEat * settings.DailyRateKes;
+
+        var createdFine = new Fine
+        {
+            BorrowRequestId = request.Id,
+            UserId = request.UserId,
+            Amount = amount,
+            Currency = settings.Currency,
+            Reason = $"Returned '{bookTitle}' {daysLateEat} day(s) late (due {TimeZoneHelper.FormatEastAfrica(request.DueDateUtc, "MMM dd, yyyy")}).",
+            IsPaid = false,
+            IsWaived = false,
+            IssuedAtUtc = issuedAtUtc
+        };
+
+        try
+        {
+            await _fineRepository.CreateAsync(createdFine, cancellationToken);
+
+            await _eventPublisher.PublishAsync(
+                new FineCreated(
+                    createdFine.Id,
+                    request.Id,
+                    request.UserId,
+                    studentName,
+                    createdFine.Amount,
+                    createdFine.Reason),
+                cancellationToken);
+        }
+        catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            createdFine = await _fineRepository.GetByBorrowRequestIdAsync(request.Id, cancellationToken);
+        }
+
+        return (createdFine, daysLateEat);
     }
 
     public async Task<ServiceResult<BorrowRequest>> ExtendDueDateAsync(

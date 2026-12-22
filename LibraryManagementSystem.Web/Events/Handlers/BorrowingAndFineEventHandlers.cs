@@ -153,6 +153,70 @@ public sealed class RequestRejectedNotificationHandler : IEventHandler<RequestRe
     }
 }
 
+public sealed class ReturnRequestedActivityLogHandler : IEventHandler<ReturnRequested>
+{
+    private readonly IActivityLogRepository _activityLogRepository;
+
+    public ReturnRequestedActivityLogHandler(IActivityLogRepository activityLogRepository)
+    {
+        _activityLogRepository = activityLogRepository;
+    }
+
+    public Task HandleAsync(ReturnRequested domainEvent, CancellationToken cancellationToken = default)
+    {
+        return _activityLogRepository.CreateAsync(new ActivityLog
+        {
+            ActorUserId = domainEvent.UserId,
+            Action = nameof(ReturnRequested),
+            EntityType = nameof(BorrowRequest),
+            EntityId = domainEvent.BorrowRequestId,
+            Details = $"{domainEvent.StudentName} requested to return '{domainEvent.BookTitle}'.",
+            TimestampUtc = domainEvent.OccurredAtUtc
+        }, cancellationToken);
+    }
+}
+
+public sealed class ReturnRequestedNotificationHandler : IEventHandler<ReturnRequested>
+{
+    private readonly IUserRepository _userRepository;
+    private readonly INotificationService _notificationService;
+
+    public ReturnRequestedNotificationHandler(
+        IUserRepository userRepository,
+        INotificationService notificationService)
+    {
+        _userRepository = userRepository;
+        _notificationService = notificationService;
+    }
+
+    public async Task HandleAsync(ReturnRequested domainEvent, CancellationToken cancellationToken = default)
+    {
+        await _notificationService.SendAsync(
+            domainEvent.UserId,
+            "Return Request Submitted",
+            $"Your return request for '{domainEvent.BookTitle}' was submitted. Bring the physical copy to the circulation desk for confirmation.",
+            "Info",
+            "/Borrowings/MyBooks",
+            $"ReturnRequested:{domainEvent.BorrowRequestId}:{domainEvent.UserId}:{domainEvent.RequestedAtUtc.Ticks}",
+            domainEvent.OccurredAtUtc,
+            cancellationToken);
+
+        var librarians = await _userRepository.GetByRoleAsync(UserRole.Librarian, cancellationToken);
+        foreach (var librarian in librarians.Where(u => u.IsActive))
+        {
+            await _notificationService.SendAsync(
+                librarian.Id,
+                "Book Return Requested",
+                $"{domainEvent.StudentName} requested to return '{domainEvent.BookTitle}'.",
+                "Info",
+                "/Borrowings/ReturnRequests",
+                $"ReturnRequested:{domainEvent.BorrowRequestId}:{librarian.Id}:{domainEvent.RequestedAtUtc.Ticks}",
+                domainEvent.OccurredAtUtc,
+                cancellationToken);
+        }
+    }
+}
+
 public sealed class BookReturnedActivityLogHandler : IEventHandler<BookReturned>
 {
     private readonly IActivityLogRepository _activityLogRepository;
@@ -179,15 +243,19 @@ public sealed class BookReturnedActivityLogHandler : IEventHandler<BookReturned>
 public sealed class BookReturnedNotificationHandler : IEventHandler<BookReturned>
 {
     private readonly INotificationService _notificationService;
+    private readonly IUserRepository? _userRepository;
 
-    public BookReturnedNotificationHandler(INotificationService notificationService)
+    public BookReturnedNotificationHandler(
+        INotificationService notificationService,
+        IUserRepository? userRepository = null)
     {
         _notificationService = notificationService;
+        _userRepository = userRepository;
     }
 
-    public Task HandleAsync(BookReturned domainEvent, CancellationToken cancellationToken = default)
+    public async Task HandleAsync(BookReturned domainEvent, CancellationToken cancellationToken = default)
     {
-        return _notificationService.SendAsync(
+        await _notificationService.SendAsync(
             domainEvent.UserId,
             "Book Return Confirmed",
             $"Thank you for returning '{domainEvent.BookTitle}'.",
@@ -196,6 +264,23 @@ public sealed class BookReturnedNotificationHandler : IEventHandler<BookReturned
             $"BookReturned:{domainEvent.BorrowRequestId}:{domainEvent.UserId}",
             domainEvent.OccurredAtUtc,
             cancellationToken);
+
+        if (_userRepository is not null)
+        {
+            var librarians = await _userRepository.GetByRoleAsync(UserRole.Librarian, cancellationToken);
+            foreach (var librarian in librarians.Where(u => u.IsActive))
+            {
+                await _notificationService.SendAsync(
+                    librarian.Id,
+                    "Book Return Completed",
+                    $"{domainEvent.StudentName} returned '{domainEvent.BookTitle}'.",
+                    "Info",
+                    "/History",
+                    $"BookReturned:{domainEvent.BorrowRequestId}:{librarian.Id}",
+                    domainEvent.OccurredAtUtc,
+                    cancellationToken);
+            }
+        }
     }
 }
 

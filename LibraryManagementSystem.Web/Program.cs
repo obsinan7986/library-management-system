@@ -42,6 +42,8 @@ builder.Services.Configure<ReservationSettings>(
     builder.Configuration.GetSection(ReservationSettings.SectionName));
 builder.Services.Configure<AiAssistantSettings>(
     builder.Configuration.GetSection(AiAssistantSettings.SectionName));
+builder.Services.Configure<PaymentSettings>(
+    builder.Configuration.GetSection(PaymentSettings.SectionName));
 
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -65,17 +67,22 @@ builder.Services.AddSingleton<MongoDbIndexInitializer>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IBookRepository, BookRepository>();
+builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IBorrowRequestRepository, BorrowRequestRepository>();
 builder.Services.AddScoped<IReservationRepository, ReservationRepository>();
 builder.Services.AddScoped<IFineRepository, FineRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IActivityLogRepository, ActivityLogRepository>();
 builder.Services.AddScoped<IDigitalResourceRepository, DigitalResourceRepository>();
+builder.Services.AddScoped<IPurchaseRepository, PurchaseRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IDigitalFileStorage, MongoGridFsFileStorage>();
 builder.Services.AddScoped<IDigitalResourceService, DigitalResourceService>();
+RegisterPaymentProvider(builder.Services, builder.Configuration);
+builder.Services.AddScoped<IPurchaseService, PurchaseService>();
 builder.Services.AddScoped<IBorrowService, BorrowService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 builder.Services.AddScoped<IReturnAndFineService, ReturnAndFineService>();
@@ -105,6 +112,8 @@ builder.Services.AddScoped<IEventHandler<RequestRejected>, RequestRejectedActivi
 builder.Services.AddScoped<IEventHandler<RequestRejected>, RequestRejectedNotificationHandler>();
 builder.Services.AddScoped<IEventHandler<DueDateExtended>, DueDateExtendedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<DueDateExtended>, DueDateExtendedNotificationHandler>();
+builder.Services.AddScoped<IEventHandler<ReturnRequested>, ReturnRequestedActivityLogHandler>();
+builder.Services.AddScoped<IEventHandler<ReturnRequested>, ReturnRequestedNotificationHandler>();
 builder.Services.AddScoped<IEventHandler<BookReturned>, BookReturnedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<BookReturned>, BookReturnedNotificationHandler>();
 builder.Services.AddScoped<IEventHandler<BookOverdue>, BookOverdueActivityLogHandler>();
@@ -113,6 +122,7 @@ builder.Services.AddScoped<IEventHandler<FineCreated>, FineCreatedActivityLogHan
 builder.Services.AddScoped<IEventHandler<FineCreated>, FineCreatedNotificationHandler>();
 builder.Services.AddScoped<IEventHandler<DigitalFileUploaded>, DigitalFileUploadedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<DigitalFileDownloaded>, DigitalFileDownloadedActivityLogHandler>();
+builder.Services.AddScoped<IEventHandler<DigitalResourceFirstOpened>, DigitalResourceFirstOpenedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<DigitalLinkAdded>, DigitalLinkAddedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<DigitalResourceRemoved>, DigitalResourceRemovedActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<ReservationCreated>, ReservationCreatedActivityLogHandler>();
@@ -125,6 +135,8 @@ builder.Services.AddScoped<IEventHandler<ReservationCancelled>, ReservationCance
 builder.Services.AddScoped<IEventHandler<ReservationCancelled>, ReservationCancelledNotificationHandler>();
 builder.Services.AddScoped<IEventHandler<ReservationExpired>, ReservationExpiredActivityLogHandler>();
 builder.Services.AddScoped<IEventHandler<ReservationExpired>, ReservationExpiredNotificationHandler>();
+builder.Services.AddScoped<IEventHandler<PaymentCompleted>, PaymentCompletedActivityLogHandler>();
+builder.Services.AddScoped<IEventHandler<PaymentCompleted>, PaymentCompletedNotificationHandler>();
 
 builder.Services.AddScoped<DevelopmentDataSeeder>();
 
@@ -312,6 +324,22 @@ app.Logger.LogInformation(
 
 app.Run();
 
+static void RegisterPaymentProvider(IServiceCollection services, IConfiguration configuration)
+{
+    var paymentSettings = configuration.GetSection(PaymentSettings.SectionName).Get<PaymentSettings>()
+        ?? new PaymentSettings();
+
+    var provider = (paymentSettings.Provider ?? "Fake").Trim();
+    if (string.Equals(provider, "Fake", StringComparison.OrdinalIgnoreCase))
+    {
+        services.AddScoped<IPaymentProvider, FakePaymentProvider>();
+        return;
+    }
+
+    throw new InvalidOperationException(
+        $"Payment provider '{provider}' is not registered. Set 'PaymentSettings:Provider' to 'Fake' or register a custom IPaymentProvider.");
+}
+
 static void RegisterAiChatClient(IServiceCollection services, IConfiguration configuration)
 {
     var aiSettings = configuration.GetSection(AiAssistantSettings.SectionName).Get<AiAssistantSettings>()
@@ -360,6 +388,9 @@ static async Task InitializeDatabaseAsync(WebApplication app)
             var seeder = scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>();
             await seeder.SeedAsync();
         }
+
+        var categoryService = scope.ServiceProvider.GetRequiredService<ICategoryService>();
+        await categoryService.MigrateExistingCategoriesAsync();
     }
     catch (InvalidOperationException ex)
     {

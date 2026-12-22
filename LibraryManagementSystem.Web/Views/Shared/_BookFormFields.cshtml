@@ -28,8 +28,13 @@
     </div>
 
     <div class="col-12 col-md-5">
-        <label asp-for="Category" class="form-label fw-medium"></label>
-        <input asp-for="Category" class="form-control" placeholder="Distributed Systems" />
+        <div class="d-flex align-items-center justify-content-between gap-2">
+            <label asp-for="Category" class="form-label fw-medium mb-1"></label>
+            <a asp-controller="Categories" asp-action="Manage" class="small text-decoration-none">Manage Categories</a>
+        </div>
+        <select asp-for="Category" asp-items="Model.CategoryOptions" class="form-select">
+            <option value="">-- Select a category --</option>
+        </select>
         <span asp-validation-for="Category" class="text-danger small"></span>
     </div>
 

@@ -53,6 +53,12 @@ public sealed class MongoDbIndexInitializer
         await _context.GetCollection<Reservation>(MongoCollectionNames.Reservations)
             .Indexes.CreateManyAsync(BuildReservationIndexes(), cancellationToken);
 
+        await _context.GetCollection<Category>(MongoCollectionNames.Categories)
+            .Indexes.CreateManyAsync(BuildCategoryIndexes(), cancellationToken);
+
+        await _context.GetCollection<Purchase>(MongoCollectionNames.Purchases)
+            .Indexes.CreateManyAsync(BuildPurchaseIndexes(), cancellationToken);
+
         _logger.LogInformation("Ensured MongoDB indexes across all library collections.");
     }
 
@@ -86,6 +92,16 @@ public sealed class MongoDbIndexInitializer
         new CreateIndexModel<Book>(
             Builders<Book>.IndexKeys.Text(b => b.Title).Text(b => b.Author).Text(b => b.Category),
             new CreateIndexOptions { Name = "tx_books_search" })
+    ];
+
+    public static IReadOnlyList<CreateIndexModel<Category>> BuildCategoryIndexes() =>
+    [
+        new CreateIndexModel<Category>(
+            Builders<Category>.IndexKeys.Ascending(c => c.NormalizedName),
+            new CreateIndexOptions { Name = "ux_categories_normalized_name", Unique = true }),
+        new CreateIndexModel<Category>(
+            Builders<Category>.IndexKeys.Ascending(c => c.IsActive).Ascending(c => c.Name),
+            new CreateIndexOptions { Name = "ix_categories_active_name" })
     ];
 
     public static IReadOnlyList<CreateIndexModel<BorrowRequest>> BuildBorrowRequestIndexes() =>
@@ -171,6 +187,27 @@ public sealed class MongoDbIndexInitializer
                 PartialFilterExpression = Builders<Reservation>.Filter.In(
                     r => r.Status,
                     [ReservationStatus.Waiting, ReservationStatus.Ready])
+            })
+    ];
+
+    public static IReadOnlyList<CreateIndexModel<Purchase>> BuildPurchaseIndexes() =>
+    [
+        new CreateIndexModel<Purchase>(
+            Builders<Purchase>.IndexKeys.Ascending(p => p.Reference),
+            new CreateIndexOptions { Name = "ux_purchases_reference", Unique = true }),
+        new CreateIndexModel<Purchase>(
+            Builders<Purchase>.IndexKeys.Ascending(p => p.UserId).Descending(p => p.CreatedAtUtc),
+            new CreateIndexOptions { Name = "ix_purchases_user_date" }),
+        new CreateIndexModel<Purchase>(
+            Builders<Purchase>.IndexKeys.Ascending(p => p.Status).Descending(p => p.CompletedAtUtc),
+            new CreateIndexOptions { Name = "ix_purchases_status_date" }),
+        new CreateIndexModel<Purchase>(
+            Builders<Purchase>.IndexKeys.Ascending(p => p.UserId).Ascending(p => p.ResourceId),
+            new CreateIndexOptions<Purchase>
+            {
+                Name = "ux_purchases_user_resource_paid",
+                Unique = true,
+                PartialFilterExpression = Builders<Purchase>.Filter.Eq(p => p.Status, PurchaseStatus.Paid)
             })
     ];
 }

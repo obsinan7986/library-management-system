@@ -45,6 +45,14 @@ public interface IBookRepository
     Task<IReadOnlyList<string>> GetCategoriesAsync(
         bool includeArchived = false,
         CancellationToken cancellationToken = default);
+    Task<long> CountByCategoryAsync(
+        string categoryName,
+        bool includeArchived = true,
+        CancellationToken cancellationToken = default) => Task.FromResult(0L);
+    Task<long> UpdateCategoryNameAsync(
+        string oldCategoryName,
+        string newCategoryName,
+        CancellationToken cancellationToken = default) => Task.FromResult(0L);
     Task<Book> CreateAsync(Book book, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Book book, CancellationToken cancellationToken = default);
     Task<bool> TryDecrementAvailableCopiesAsync(string bookId, CancellationToken cancellationToken = default);

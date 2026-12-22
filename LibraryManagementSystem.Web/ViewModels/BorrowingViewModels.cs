@@ -24,6 +24,12 @@ public sealed class BorrowRequestRowViewModel
 
     public bool CanCancel { get; set; }
 
+    public bool CanRequestReturn { get; set; }
+
+    public bool CanCancelReturnRequest { get; set; }
+
+    public bool IsDigitalLoan { get; set; }
+
     public int DaysLateEat { get; set; }
 
     public decimal AccruedOverdueAmountKes { get; set; }
@@ -33,6 +39,8 @@ public sealed class BorrowRequestRowViewModel
     public string BorrowedAtEat { get; set; } = "—";
 
     public string DueAtEat { get; set; } = "—";
+
+    public string ReturnRequestedAtEat { get; set; } = "—";
 
     public string ReturnedAtEat { get; set; } = "—";
 
@@ -51,6 +59,25 @@ public sealed class BorrowRequestRowViewModel
     public string? ReservationId { get; set; }
 
     public bool UsesHeldCopy => !string.IsNullOrWhiteSpace(ReservationId);
+
+    public int? DaysRemainingEat { get; set; }
+
+    public string DaysLeftLabel { get; set; } = "—";
+
+    public IReadOnlyList<MyBookDigitalActionViewModel> OpenResources { get; set; } = Array.Empty<MyBookDigitalActionViewModel>();
+}
+
+public sealed class MyBookDigitalActionViewModel
+{
+    public string ResourceId { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+
+    public string ExtensionLabel { get; set; } = "FILE";
+
+    public bool IsPdf { get; set; }
+
+    public bool IsLink { get; set; }
 }
 
 public sealed class FineRowViewModel
@@ -98,6 +125,8 @@ public sealed class MyBooksViewModel
 
     public IReadOnlyList<BorrowRequestRowViewModel> Items { get; set; } = Array.Empty<BorrowRequestRowViewModel>();
 
+    public IReadOnlyList<BorrowRequestRowViewModel> PendingRequests { get; set; } = Array.Empty<BorrowRequestRowViewModel>();
+
     public IReadOnlyList<FineRowViewModel> Fines { get; set; } = Array.Empty<FineRowViewModel>();
 
     public AlertBannerViewModel? Notice { get; set; }
@@ -115,6 +144,15 @@ public sealed class ActiveLoansViewModel
     public string? Query { get; set; }
 
     public bool IsDevelopment { get; set; }
+
+    public IReadOnlyList<BorrowRequestRowViewModel> Items { get; set; } = Array.Empty<BorrowRequestRowViewModel>();
+
+    public AlertBannerViewModel? Notice { get; set; }
+}
+
+public sealed class ReturnRequestsViewModel
+{
+    public string? Query { get; set; }
 
     public IReadOnlyList<BorrowRequestRowViewModel> Items { get; set; } = Array.Empty<BorrowRequestRowViewModel>();
 
